@@ -7,7 +7,7 @@
 #include<omp.h>
 #endif
 
-#define C 50000
+#define C 1
 using namespace std;
 using namespace npbnlp;
 

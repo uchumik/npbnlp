@@ -26,7 +26,7 @@ static int threads = 4;
 static int epoch = 500;
 static int dmp = 0;
 static int tokenized = 0;
-static int vocab = 5000;
+static int vocab = 1;
 static double a = 1;
 static double b = 5;
 static string train;
@@ -56,7 +56,7 @@ void usage(int argc, char **argv) {
 	cout << "-k, --class=int(default 500)\n";
 	cout << "-e, --epoch=int(default 500)\n";
 	cout << "-t, --threads=int(default 4)\n";
-	cout << "-v, --vocab=int(means letter variations. default 5000)\n";
+	cout << "-v, --vocab=int(means letter variations. default 1)\n";
 	cout << "--tokenized=bool(default 0)\n";
 	cout << "-a double(default 1), parameter of beta distribution for slice" << endl;
 	cout << "-b double(default 5), parameter of beta distribution for slice" << endl;
@@ -360,10 +360,10 @@ int mcmc(nio& f, vector<nsentence>& corpus) {
 int parse(nio& f) {
 	shared_ptr<cid> d = cid::create();
 	d->load(cdic.c_str());
-	nphsmm lm;
+	nphsmm lm(n, m, l, k);
 	try {
 		lm.load(model.c_str());
-		lm.set(vocab, K);
+		//lm.set(vocab, K);
 	} catch (const char *ex) {
 		throw ex;
 	}

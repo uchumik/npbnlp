@@ -20,7 +20,7 @@ static int threads = 4;
 static int epoch = 500;
 static int dmp = 0;
 static int tokenized = 0;
-static int vocab = 5000;
+static int vocab = 1;
 static string train;
 static string test;
 static string tokenizer("npylm.model");
@@ -47,7 +47,7 @@ void usage(int argc, char **argv) {
 	cout << "-l, --letter_order=int(default 20)\n";
 	cout << "-e, --epoch=int(default 500)\n";
 	cout << "-t, --threads=int(default 4)\n";
-	cout << "-v, --vocab=int(means letter variations. default 5000)\n";
+	cout << "-v, --vocab=int(means letter variations. default 1)\n";
 	cout << "--tokenized=bool(default 0)\n";
 	exit(1);
 }
@@ -78,6 +78,8 @@ int read_long_param(const char *opt, const char *arg) {
 		dmp = atoi(arg);
 	} else if (check(opt, "tokenizer")) {
 		tokenizer = arg;
+	} else if (check(opt, "vocab")) {
+		vocab = atoi(arg);
 	} else {
 		return 1;
 	}
@@ -105,11 +107,12 @@ int read_param(int argc, char **argv) {
 			{"threads", required_argument, 0,0},
 			{"dump", required_argument, 0,0},
 			{"tokenizer", required_argument, 0,0},
+			{"vocab", required_argument, 0,0},
 			{"tokenized", no_argument, &tokenized, 1},
 			{0, 0, 0, 0}
 		};
 		int option_index = 0;
-		c = getopt_long(argc, argv, "n:m:l:e:t:d:", long_options, &option_index);
+		c = getopt_long(argc, argv, "n:m:l:e:t:d:v:", long_options, &option_index);
 		if (c == -1)
 			break;
 		switch (c) {
@@ -132,6 +135,9 @@ int read_param(int argc, char **argv) {
 				break;
 			case 't':
 				threads = atoi(optarg);
+				break;
+			case 'v':
+				vocab = atoi(optarg);
 				break;
 			case '?':
 			default:

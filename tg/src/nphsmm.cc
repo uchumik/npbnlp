@@ -8,7 +8,7 @@
 #include<omp.h>
 #endif
 
-#define C 50000
+#define C 1
 #define K 1000
 using namespace std;
 using namespace npbnlp;
@@ -17,7 +17,8 @@ static unordered_map<int, int> cfreq;
 static unordered_map<int, int> kfreq;
 
 nphsmm::nphsmm(): _n(1), _m(2), _l(10), _k(20), _v(C), _K(K), _a(1), _b(1), _class(new hpyp(_n)), _chunk(new vector<shared_ptr<hpyp> >), _word(new vector<shared_ptr<hpyp> >), _letter(new vector<shared_ptr<vpyp> >) {
-	_class->set_v(K);
+	//_class->set_v(K);
+	_class->set_v(1);
 	for (auto i = 0; i < _k+1; ++i) {
 		_chunk->push_back(shared_ptr<hpyp>(new hpyp(_n)));
 		_word->push_back(shared_ptr<hpyp>(new hpyp(_m)));
@@ -29,7 +30,8 @@ nphsmm::nphsmm(): _n(1), _m(2), _l(10), _k(20), _v(C), _K(K), _a(1), _b(1), _cla
 }
 
 nphsmm::nphsmm(int n, int m, int l, int k): _n(n), _m(m), _l(l), _k(k), _v(C), _K(K), _a(1), _b(1), _class(new hpyp(_n)), _chunk(new vector<shared_ptr<hpyp> >), _word(new vector<shared_ptr<hpyp> >), _letter(new vector<shared_ptr<vpyp> >) {
-	_class->set_v(K);
+	//_class->set_v(K);
+	_class->set_v(1);
 	for (auto i = 0; i < _k+1; ++i) {
 		_chunk->push_back(shared_ptr<hpyp>(new hpyp(_n)));
 		_word->push_back(shared_ptr<hpyp>(new hpyp(_m)));
@@ -44,13 +46,15 @@ nphsmm::~nphsmm() {
 }
 
 void nphsmm::set(int v, int k) {
-	_v = v;
+	//_v = v;
 	_K = k;
 	_k = min(_k, _K);
+	/*
 	for (auto it = _letter->begin(); it != _letter->end(); ++it) {
 		(*it)->set_v(_v);
 	}
 	_class->set_v(_K);
+	*/
 }
 
 int nphsmm::n() {
