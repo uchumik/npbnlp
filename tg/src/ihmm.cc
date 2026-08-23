@@ -9,8 +9,8 @@
 #include<omp.h>
 #endif
 
-#define C 50000
-#define K 1000
+#define C 1
+#define K 1
 
 using namespace std;
 using namespace npbnlp;
@@ -19,7 +19,8 @@ static unordered_map<int, int> wfreq;
 static unordered_map<int, int> pfreq;
 
 ihmm::ihmm():_n(2),_m(10),_v(C),_k(10),_K(K),_a(1),_b(1),_pos(new hpyp(_n)),_word(new vector<shared_ptr<hpyp> >),_letter(new vector<shared_ptr<vpyp> >) {
-	_pos->set_v(_K);
+	//_pos->set_v(_K);
+	_pos->set_v(1);
 	for (auto i = 0; i < _k+1; ++i) {
 		_word->push_back(shared_ptr<hpyp>(new hpyp(1)));
 		_letter->push_back(shared_ptr<vpyp>(new vpyp(_m)));
@@ -48,7 +49,7 @@ void ihmm::set(int v, int k) {
 	for (auto it = _letter->begin(); it != _letter->end(); ++it) {
 		(*it)->set_v(_v);
 	}
-	_pos->set_v(_K);
+	//_pos->set_v(_K);
 }
 
 int ihmm::n() {

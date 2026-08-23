@@ -22,7 +22,7 @@ static int K = 50;
 static int threads = 4;
 static int epoch = 500;
 static int dmp = 0;
-static int vocab = 50000;
+static int vocab = 5000;
 static double a = 1;
 static double b = 1;
 static string train;
