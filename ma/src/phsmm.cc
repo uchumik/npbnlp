@@ -67,15 +67,13 @@ phsmm::~phsmm() {
 }
 
 void phsmm::set(int v, int k) {
-	//_v = v;
+	_v = v;
 	_K = k;
 	_k = min(_k, _K);
-	/*
 	for (auto it = _letter->begin(); it != _letter->end(); ++it) {
 		(*it)->set_v(_v);
 	}
-	_pos->set_v(k);
-	*/
+	//_pos->set_v(k);
 }
 
 int phsmm::n() {
