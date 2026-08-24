@@ -2,6 +2,7 @@
 #include"npylm.h"
 #include"rd.h"
 #include"util.h"
+#include<cstdio>
 #include<getopt.h>
 #ifdef _OPENMP
 #include<omp.h>
@@ -23,6 +24,7 @@ static int K = 50; // max pos size
 static int threads = 4;
 static int epoch = 500;
 static int dmp = 0;
+static int ckpt = 0;
 static int vocab = 5000;
 static double a = 1;
 static double b = 5;
@@ -50,6 +52,7 @@ void usage(int argc, char **argv) {
 	cout << "-l, --pos_order=int(default 2)\n";
 	cout << "-k, --pos=int(default 50)\n";
 	cout << "-e, --epoch=int(default 500)\n";
+	cout << "--ckpt=int(snapshot interval, default 0)\n";
 	cout << "-t, --threads=int(default 4)\n";
 	cout << "-v, --vocab=int(means letter variations. default 5000)\n";
 	cout << "-a double(default 1), parameter of beta distribution for slice" << endl;
@@ -81,6 +84,8 @@ int read_long_param(const char *opt, const char *arg) {
 		threads = atoi(arg);
 	} else if (check(opt, "dump")) {
 		dmp = atoi(arg);
+	} else if (check(opt, "ckpt")) {
+		ckpt = atoi(arg);
 	} else if (check(opt, "vocab")) {
 		vocab = atoi(arg);
 	} else {
@@ -109,6 +114,7 @@ int read_param(int argc, char **argv) {
 			{"epoch", required_argument, 0, 0},
 			{"threads", required_argument, 0, 0},
 			{"dump", required_argument, 0, 0},
+			{"ckpt", required_argument, 0, 0},
 			{"vocab", required_argument, 0, 0},
 			{0, 0, 0, 0}
 		};
@@ -243,6 +249,26 @@ int mcmc(io& f, vector<sentence>& corpus) {
 			cout << endl;
 			for (auto s = corpus.begin(); s != corpus.end(); ++s)
 				dump(*s);
+		}
+		if (ckpt > 0 && (i+1)%ckpt == 0) {
+			try {
+				char epoch_suffix[16];
+				snprintf(epoch_suffix, sizeof(epoch_suffix), ".ep%03d", i+1);
+				string snapshot_model = model + epoch_suffix;
+				string snapshot_dic = dic + epoch_suffix;
+				string snapshot_model_tmp = snapshot_model + ".tmp";
+				string snapshot_dic_tmp = snapshot_dic + ".tmp";
+				lm.save(snapshot_model_tmp.c_str());
+				if (rename(snapshot_model_tmp.c_str(), snapshot_model.c_str()) != 0)
+					throw "failed to rename model snapshot";
+				shared_ptr<wid> d = wid::create();
+				d->save(snapshot_dic_tmp.c_str());
+				if (rename(snapshot_dic_tmp.c_str(), snapshot_dic.c_str()) != 0)
+					throw "failed to rename dictionary snapshot";
+				cerr << "snapshot at epoch " << i+1 << ": " << snapshot_model << endl;
+			} catch (const char *ex) {
+				cerr << ex << endl;
+			}
 		}
 	}
 	cout << endl;
