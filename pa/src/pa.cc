@@ -369,7 +369,10 @@ int parse() {
 	ipcfg g(m);
 	try {
 		g.load(model.c_str());
-		g.set(vocab, K);
+		// No set() here: load() restores _m, _k, _K and _v, and the letter models
+		// learn their own _v as symbols reach the root.  Calling set() afterwards
+		// would put the initial vocabulary back and change the base measure
+		// inference scores against.
 	} catch (const char *ex) {
 		throw ex;
 	}

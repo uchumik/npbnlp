@@ -246,7 +246,10 @@ int parse() {
 	ihmm hmm(n, m, k);
 	try {
 		hmm.load(model.c_str());
-		hmm.set(vocab, K);
+		// No set() here: load() restores _n, _m, _v, _k and _K, and the letter
+		// models learn their own _v as symbols reach the root.  Calling set()
+		// afterwards would put the initial vocabulary back and change the base
+		// measure inference scores against.
 	} catch (const char *ex) {
 		throw ex;
 	}
