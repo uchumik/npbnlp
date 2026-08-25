@@ -187,7 +187,7 @@ void hsmm::load(const char *file) {
 		_word->load(fp);
 		_letter->load(fp);
 		_phonetic->load(fp);
-		_letter->set_v(_v);
+		// _v is learned and hpyp::load restores it; setting the initial vocabulary here would throw that away.
 	} catch (const char *ex) {
 		throw ex;
 	}
