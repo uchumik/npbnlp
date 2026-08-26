@@ -29,11 +29,9 @@ static negative_binomial nb;
 
 phsmm::phsmm():_n(1),_m(10),_l(2),_k(20),_v(C),_K(K),_a(1),_b(1),_pos(new hpyp(_l)),_word(new vector<shared_ptr<hpyp> >),_letter(new vector<shared_ptr<vpyp> >),_lprior(new vector<double>(chartype::n, 0)),_cprior(new vector<double>(chartype::n, 0)),_num(new vector<int>(chartype::n, 0)),_change(new vector<int>(chartype::n, 0)),_len(new vector<int>(chartype::n, 0)) {
 	//_pos->set_v(_K);
-	_pos->set_v(1);
 	for (auto i = 0; i < _k+1; ++i) {
 		_word->push_back(shared_ptr<hpyp>(new hpyp(_n)));
 		_letter->push_back(shared_ptr<vpyp>(new vpyp(_m)));
-		(*_letter)[i]->set_v(_v);
 		(*_word)[i]->set_base((*_letter)[i].get());
 	}
 	beta_distribution be;
@@ -47,11 +45,9 @@ phsmm::phsmm():_n(1),_m(10),_l(2),_k(20),_v(C),_K(K),_a(1),_b(1),_pos(new hpyp(_
 
 phsmm::phsmm(int n, int m, int l, int k):_n(n),_m(m),_l(l),_k(k),_v(C),_K(K),_a(1),_b(1),_pos(new hpyp(_l)),_word(new vector<shared_ptr<hpyp> >),_letter(new vector<shared_ptr<vpyp> >),_lprior(new vector<double>(chartype::n, 0)),_cprior(new vector<double>(chartype::n, 0)),_num(new vector<int>(chartype::n, 0)),_change(new vector<int>(chartype::n, 0)),_len(new vector<int>(chartype::n, 0)) {
 	//_pos->set_v(_K);
-	_pos->set_v(1);
 	for (auto i = 0; i < _k+1; ++i) {
 		_word->push_back(shared_ptr<hpyp>(new hpyp(_n)));
 		_letter->push_back(shared_ptr<vpyp>(new vpyp(_m)));
-		(*_letter)[i]->set_v(_v);
 		(*_word)[i]->set_base((*_letter)[i].get());
 	}
 	beta_distribution be;
@@ -66,7 +62,7 @@ phsmm::phsmm(int n, int m, int l, int k):_n(n),_m(m),_l(l),_k(k),_v(C),_K(K),_a(
 phsmm::~phsmm() {
 }
 
-void phsmm::set(int v, int k) {
+/* void phsmm::set(int v, int k) {
 	_v = v;
 	_K = k;
 	_k = min(_k, _K);
@@ -74,6 +70,13 @@ void phsmm::set(int v, int k) {
 		(*it)->set_v(_v);
 	}
 	//_pos->set_v(k);
+} */
+
+void phsmm::set_k(int k) {
+	if (k <= 0)
+		return;
+	_K = k;
+	_k = min(_k, _K);
 }
 
 int phsmm::n() {
@@ -153,7 +156,6 @@ void phsmm::load(const char *file) {
 			_word->push_back(shared_ptr<hpyp>(new hpyp(_n)));
 			_letter->push_back(shared_ptr<vpyp>(new vpyp(_m)));
 			(*_word)[_word->size()-1]->set_base((*_letter)[_word->size()-1].get());
-			(*_letter)[_word->size()-1]->set_v(_v);
 		}
 		for (auto i = 0; i < _k+1; ++i) {
 			(*_word)[i]->load(fp);
@@ -893,7 +895,6 @@ void phsmm::_resize() {
 	_word->resize(_k+1, shared_ptr<hpyp>(new hpyp(_n)));
 	_letter->resize(_k+1, shared_ptr<vpyp>(new vpyp(_m)));
 	(*_word)[_k]->set_base((*_letter)[_k].get());
-	(*_letter)[_k]->set_v(_v);
 }
 
 void phsmm::_shrink() {

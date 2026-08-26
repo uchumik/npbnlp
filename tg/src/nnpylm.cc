@@ -17,13 +17,11 @@ static unordered_map<int, int> freq;
 nnpylm::nnpylm(int n, int m, int l): _n(n),  _chunk(new hpyp(_n)), _word(new hpyp(m)), _letter(new vpyp(l)) {
 	_chunk->set_base(_word.get());
 	_word->set_base(_letter.get());
-	_letter->set_v(C);
 }
 
 nnpylm::nnpylm():_n(1), _chunk(new hpyp(_n)), _word(new hpyp(2)), _letter(new vpyp(10)) {
 	_chunk->set_base(_word.get());
 	_word->set_base(_letter.get());
-	_letter->set_v(C);
 }
 
 nnpylm::~nnpylm() {
@@ -70,10 +68,10 @@ void nnpylm::poisson_correction(int n) {
 	_word->poisson_correction(n);
 }
 
-void nnpylm::set(int v) {
+/* void nnpylm::set(int v) {
 	if (v > 0)
 		_letter->set_v(v);
-}
+} */
 
 int nnpylm::n() {
 	return _n;

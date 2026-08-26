@@ -23,7 +23,6 @@ static int K = 100; // base measure for transition
 static int threads = 4;
 static int epoch = 500;
 static int dmp = 0;
-static int vocab = 50000;
 static double a = 1;
 static double b = 1;
 static int dot = 0;
@@ -31,7 +30,6 @@ static string train;
 static string test;
 static string model("ipcfg.model");
 static string dic("pa.dic");
-//static int node_id = 0;
 
 class dot_node {
 	public:
@@ -60,7 +58,6 @@ void usage(int argc, char **argv) {
 	cout << "-k, --max_category=int(default 100)\n";
 	cout << "-e, --epoch=int(default 500)\n";
 	cout << "-t, --threads=int(default 4)\n";
-	cout << "-v, --vocab=int(means letter variations. default 5000)\n";
 	cout << "--dot=flag output in dot format for graphviz" << endl;
 	exit(1);
 }
@@ -87,8 +84,6 @@ int read_long_param(const char *opt, const char *arg) {
 		dmp = atoi(arg);
 	} else if (check(opt, "dot")) {
 		dot = 1;
-	} else if (check(opt, "vocab")) {
-		vocab = atoi(arg);
 	} else {
 		return 1;
 	}
@@ -113,13 +108,12 @@ int read_param(int argc, char **argv) {
 			{"epoch", required_argument, 0, 0},
 			{"threads", required_argument, 0, 0},
 			{"dump", required_argument, 0, 0},
-			{"vocab", required_argument, 0, 0},
 			// flag option
 			{"dot", no_argument, &dot, 1},
 			{0, 0, 0, 0}
 		};
 		int option_index = 0;
-		c = getopt_long(argc, argv, "m:k:e:t:v:", long_options, &option_index);
+		c = getopt_long(argc, argv, "m:k:e:t:", long_options, &option_index);
 		if (c == -1)
 			break;
 		switch (c) {
@@ -140,9 +134,6 @@ int read_param(int argc, char **argv) {
 				break;
 			case 't':
 				threads = atoi(optarg);
-				break;
-			case 'v':
-				vocab = atoi(optarg);
 				break;
 			case '?':
 			default:
@@ -234,20 +225,15 @@ void dump_dot(tree& t, int n) {
 		str += " ";
 	}
 	vector<dot_node> nodes;
-	//cout << "digraph {" << endl;
-	//cout << "node [fontname=IPAPGothic]" << endl;
-	//cout << "edge [fontname=IPAPGothic]" << endl;
 	cout << "subgraph cluster_" << n << "{" << endl;
 	cout << "label=\"" << str << "\""<< endl;
 	tree_node(t, t.s.size()-1, nodes);
-	// label
 	for (auto i = nodes.begin(); i != nodes.end(); ++i) {
 		if (i->label[i->label.size()-1] == '\\') {
 			i->label += "\\";
 		}
 		cout << "n" << n << "_" << i->id << " [label=\"" << i->label << "\"]" << endl;
 	}
-	// edge
 	for (auto i = nodes.begin(); i != nodes.end(); ++i) {
 		if (i->left >= 0)
 			cout << "n" << n << "_" << i->id << " -> " << "n" << n << "_" << i->left << endl;
@@ -255,7 +241,6 @@ void dump_dot(tree& t, int n) {
 			cout << "n" << n << "_" << i->id << " -> " << "n" << n << "_" << i->right << endl;
 	}
 	cout << "}" << endl;
-	//cout << "}" << endl;
 }
 
 void dump(tree& t, int n) {
@@ -285,7 +270,7 @@ int mcmc() {
 	vector<tree> corpus;
 	corpus.resize(f.head.size()-1);
 	ipcfg g(m);
-	g.set(vocab, K);
+	g.set_k(K);
 	g.slice(a, b);
 #ifdef _OPENMP
 	threads = min(omp_get_max_threads(), threads);
@@ -311,7 +296,6 @@ int mcmc() {
 				if (j+t < (int)corpus.size()) {
 					try {
 						tree tr = g.sample(f, rd[j+t]);
-						//dump(tr, rd[j+t]);
 						corpus[rd[j+t]] = tr;
 					} catch (const char *ex) {
 						cerr << ex << endl;
@@ -347,11 +331,6 @@ int mcmc() {
 		g.poisson_correction(1000);
 		if (dmp && (i+1)%dmp == 0) {
 			cout << endl;
-			//for (auto s = corpus.begin(); s != corpus.end(); ++s)
-			/*
-			   for (auto s = 0; s < corpus.size(); ++s)
-			   dump(corpus[s], s);
-			   */
 			dump_all(corpus);
 		}
 	}
@@ -369,10 +348,8 @@ int parse() {
 	ipcfg g(m);
 	try {
 		g.load(model.c_str());
-		// No set() here: load() restores _m, _k, _K and _v, and the letter models
-		// learn their own _v as symbols reach the root.  Calling set() afterwards
-		// would put the initial vocabulary back and change the base measure
-		// inference scores against.
+		// load() restores _m, _k, _K and _v; letter models update _v as symbols
+		// reach the root, so no external vocabulary initialization is needed.
 	} catch (const char *ex) {
 		throw ex;
 	}

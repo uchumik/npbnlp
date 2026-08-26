@@ -46,7 +46,7 @@ void ihmm::set_k(int k) {
 		_K = k;
 }
 
-void ihmm::set(int v, int k) {
+/* void ihmm::set(int v, int k) {
 	_v = v;
 	_K = k;
 	_k = min(_k, _K);
@@ -54,7 +54,7 @@ void ihmm::set(int v, int k) {
 		(*it)->set_v(_v);
 	}
 	_pos->set_v(_K);
-}
+} */
 
 int ihmm::n() {
 	return _n;
