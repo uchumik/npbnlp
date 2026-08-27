@@ -27,7 +27,7 @@ static unordered_map<int, int> wfreq;
 static unordered_map<int, int> pfreq;
 static negative_binomial nb;
 
-phsmm::phsmm():_n(1),_m(10),_l(2),_k(20),_v(C),_K(K),_a(1),_b(1),_pos(new hpyp(_l)),_word(new vector<shared_ptr<hpyp> >),_letter(new vector<shared_ptr<vpyp> >),_lprior(new vector<double>(chartype::n, 0)),_cprior(new vector<double>(chartype::n, 0)),_num(new vector<int>(chartype::n, 0)),_change(new vector<int>(chartype::n, 0)),_len(new vector<int>(chartype::n, 0)) {
+phsmm::phsmm():_n(1),_m(10),_l(2),_k(20),_v(C),_K(K),_a(1),_b(1),_pos(new hpyp(_l)),_word(new vector<shared_ptr<hpyp> >),_letter(new vector<shared_ptr<vpyp> >),_lprior(new vector<double>(chartype::n, 0)),_cprior(new vector<double>(chartype::n, 0)),_num(new vector<int>(chartype::n, 0)),_change(new vector<int>(chartype::n, 0)),_len(new vector<int>(chartype::n, 0)),_words(new vector<int>(chartype::n, 0)) {
 	//_pos->set_v(_K);
 	for (auto i = 0; i < _k+1; ++i) {
 		_word->push_back(shared_ptr<hpyp>(new hpyp(_n)));
@@ -43,7 +43,7 @@ phsmm::phsmm():_n(1),_m(10),_l(2),_k(20),_v(C),_K(K),_a(1),_b(1),_pos(new hpyp(_
 		p = 1.-be(A, B);
 }
 
-phsmm::phsmm(int n, int m, int l, int k):_n(n),_m(m),_l(l),_k(k),_v(C),_K(K),_a(1),_b(1),_pos(new hpyp(_l)),_word(new vector<shared_ptr<hpyp> >),_letter(new vector<shared_ptr<vpyp> >),_lprior(new vector<double>(chartype::n, 0)),_cprior(new vector<double>(chartype::n, 0)),_num(new vector<int>(chartype::n, 0)),_change(new vector<int>(chartype::n, 0)),_len(new vector<int>(chartype::n, 0)) {
+phsmm::phsmm(int n, int m, int l, int k):_n(n),_m(m),_l(l),_k(k),_v(C),_K(K),_a(1),_b(1),_pos(new hpyp(_l)),_word(new vector<shared_ptr<hpyp> >),_letter(new vector<shared_ptr<vpyp> >),_lprior(new vector<double>(chartype::n, 0)),_cprior(new vector<double>(chartype::n, 0)),_num(new vector<int>(chartype::n, 0)),_change(new vector<int>(chartype::n, 0)),_len(new vector<int>(chartype::n, 0)),_words(new vector<int>(chartype::n, 0)) {
 	//_pos->set_v(_K);
 	for (auto i = 0; i < _k+1; ++i) {
 		_word->push_back(shared_ptr<hpyp>(new hpyp(_n)));
@@ -259,6 +259,7 @@ void phsmm::init(sentence& s) {
 		_pos->add(pos, p);
 		pfreq[pos]++;
 		type wt = wordtype::get(x);
+		++(*_words)[wt];
 		type t = chartype::get(x[0]);
 		for (int j = 1; j < x.len; ++j) {
 			type u = chartype::get(x[j]);
@@ -312,6 +313,7 @@ void phsmm::add(sentence& s) {
 		if (!w.id) // skip bos/eos
 			continue;
 		type wt = wordtype::get(w);
+		++(*_words)[wt];
 		type t = chartype::get(w[0]);
 		for (int j = 1; j < w.len; ++j) {
 			type u = chartype::get(w[j]);
@@ -350,6 +352,7 @@ void phsmm::remove(sentence& s) {
 		if (!w.id) // skip bos/eos
 			continue;
 		type wt = wordtype::get(w);
+		--(*_words)[wt];
 		type t = chartype::get(w[0]);
 		for (int j = 1; j < w.len; ++j) {
 			type u = chartype::get(w[j]);
@@ -375,8 +378,14 @@ void phsmm::estimate(int iter) {
 	// type change prior and duration prior
 	beta_distribution be;
 	for (auto t = 0; t < chartype::n; ++t) {
-		(*_lprior)[t] = 1.-be(A+(*_num)[t], B+(*_len)[t]);
-		(*_cprior)[t] = 1.-be(A+(*_change)[t], B+(*_len)[t]);
+		// Each word contributes one termination and len-1 continuations.
+		(*_lprior)[t] = be(A+(*_words)[t], B+(*_num)[t]);
+		// _type_prior scores a word as density(p, len-change, change), so the
+		// successes the likelihood counts sum to _len-_change, not _num-_change.
+		// The len-1 adjacent pairs would give _num-_change, but density() returns
+		// 0 for x <= 0 and a length-1 word has no pair, so the call carries one
+		// extra success and the posterior has to match it.
+		(*_cprior)[t] = be(A+(*_len)[t]-(*_change)[t], B+(*_change)[t]);
 	}
 }
 

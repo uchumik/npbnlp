@@ -47,6 +47,8 @@ namespace npbnlp {
 			std::shared_ptr<std::vector<int> > _num;
 			std::shared_ptr<std::vector<int> > _change;
 			std::shared_ptr<std::vector<int> > _len;
+			// The geometric likelihood has one termination success per word.
+			std::shared_ptr<std::vector<int> > _words;
 			std::mutex _mutex;
 
 			void _forward(lattice& l, int i, const context *c, const context *t, word& w, int p, word& prev, int q, vt& a, vt& b, int n, int m, bool unk, bool not_exist);

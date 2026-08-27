@@ -41,6 +41,20 @@ namespace npbnlp {
 		private:
 			int _chsize(type& t, type& u);
 	};
+
+	class clattice2 {
+		public:
+			clattice2(nio& f, int i, std::vector<int>& max_chunksize);
+			virtual ~clattice2();
+			chunk& ch(int i, int len);
+			chunk* cp(int i, int len);
+			int size(int i);
+			std::vector<int>::iterator begin(int i, int j);
+			std::vector<int>::iterator end(int i, int j);
+			std::vector<std::vector<chunk> > c;
+			std::vector<std::vector<std::vector<int> > > k;
+			std::vector<std::vector<double> > prior;
+	};
 }
 
 #endif

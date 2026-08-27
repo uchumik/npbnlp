@@ -1,7 +1,10 @@
 #include"nphsmm.h"
 #include"convinience.h"
 #include"rd.h"
+#include"beta.h"
 #include"wordtype.h"
+#include"chunktype.h"
+#include"negative_binomial.h"
 #include<cmath>
 #include<limits>
 #ifdef _OPENMP
@@ -10,13 +13,19 @@
 
 #define C 1
 #define K 1000
+#define A 1.
+#define B 1.
+#define CHUNK_CDF_TH 0.999
+#define L 50
+#define ZERO 1e-16
 using namespace std;
 using namespace npbnlp;
 
 static unordered_map<int, int> cfreq;
 static unordered_map<int, int> kfreq;
+static negative_binomial nb;
 
-nphsmm::nphsmm(): _n(1), _m(2), _l(10), _k(20), _v(C), _K(K), _a(1), _b(1), _class(new hpyp(_n)), _chunk(new vector<shared_ptr<hpyp> >), _word(new vector<shared_ptr<hpyp> >), _letter(new vector<shared_ptr<vpyp> >) {
+nphsmm::nphsmm(): _n(1), _m(2), _l(10), _k(20), _v(C), _K(K), _a(1), _b(1), _class(new hpyp(_n)), _chunk(new vector<shared_ptr<hpyp> >), _word(new vector<shared_ptr<hpyp> >), _letter(new vector<shared_ptr<vpyp> >), _prior(new vector<double>(chunktype2::n, 0)), _length(new vector<int>(chunktype2::n, 0)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _clength(new vector<int>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)) {
 	//_class->set_v(K);
 	for (auto i = 0; i < _k+1; ++i) {
 		_chunk->push_back(shared_ptr<hpyp>(new hpyp(_n)));
@@ -25,9 +34,19 @@ nphsmm::nphsmm(): _n(1), _m(2), _l(10), _k(20), _v(C), _K(K), _a(1), _b(1), _cla
 		(*_word)[i]->set_base((*_letter)[i].get());
 		(*_chunk)[i]->set_base((*_word)[i].get());
 	}
+	beta_distribution be;
+	for (auto& p : *_prior) p = be(A, B);
+	for (auto& p : *_cprior) p = be(A, B);
+	for (auto k = 0; k < chunktype2::n; ++k) {
+		double cdf = 0;
+		int l = 1;
+		for (; cdf < CHUNK_CDF_TH && l < L; ++l)
+			cdf = nb.cdf((*_prior)[k], 1, l-1);
+		(*_clength)[k] = l;
+	}
 }
 
-nphsmm::nphsmm(int n, int m, int l, int k): _n(n), _m(m), _l(l), _k(k), _v(C), _K(K), _a(1), _b(1), _class(new hpyp(_n)), _chunk(new vector<shared_ptr<hpyp> >), _word(new vector<shared_ptr<hpyp> >), _letter(new vector<shared_ptr<vpyp> >) {
+nphsmm::nphsmm(int n, int m, int l, int k): _n(n), _m(m), _l(l), _k(k), _v(C), _K(K), _a(1), _b(1), _class(new hpyp(_n)), _chunk(new vector<shared_ptr<hpyp> >), _word(new vector<shared_ptr<hpyp> >), _letter(new vector<shared_ptr<vpyp> >), _prior(new vector<double>(chunktype2::n, 0)), _length(new vector<int>(chunktype2::n, 0)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _clength(new vector<int>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)) {
 	//_class->set_v(K);
 	for (auto i = 0; i < _k+1; ++i) {
 		_chunk->push_back(shared_ptr<hpyp>(new hpyp(_n)));
@@ -35,6 +54,16 @@ nphsmm::nphsmm(int n, int m, int l, int k): _n(n), _m(m), _l(l), _k(k), _v(C), _
 		_letter->push_back(shared_ptr<vpyp>(new vpyp(_l)));
 		(*_word)[i]->set_base((*_letter)[i].get());
 		(*_chunk)[i]->set_base((*_word)[i].get());
+	}
+	beta_distribution be;
+	for (auto& p : *_prior) p = be(A, B);
+	for (auto& p : *_cprior) p = be(A, B);
+	for (auto k = 0; k < chunktype2::n; ++k) {
+		double cdf = 0;
+		int l = 1;
+		for (; cdf < CHUNK_CDF_TH && l < L; ++l)
+			cdf = nb.cdf((*_prior)[k], 1, l-1);
+		(*_clength)[k] = l;
 	}
 }
 
@@ -105,6 +134,13 @@ void nphsmm::save(const char *file) {
 			(*_word)[i]->save(fp);
 			(*_letter)[i]->save(fp);
 		}
+		int n = _prior->size();
+		if (fwrite(&n, sizeof(int), 1, fp) != 1)
+			throw "failed to save prior class num in nphsmm::save";
+		if (fwrite(_prior->data(), sizeof(double), n, fp) != (size_t)n)
+			throw "failed to save duration prior in nphsmm::save";
+		if (fwrite(_cprior->data(), sizeof(double), n, fp) != (size_t)n)
+			throw "failed to save type change prior in nphsmm::save";
 	} catch (const char *ex) {
 		throw ex;
 	}
@@ -146,6 +182,22 @@ void nphsmm::load(const char *file) {
 			(*_word)[i]->load(fp);
 			(*_letter)[i]->load(fp);
 		}
+		int n = 0;
+		if (fread(&n, sizeof(int), 1, fp) != 1)
+			throw "failed to read prior class num in nphsmm::load";
+		_prior->resize(n);
+		_cprior->resize(n);
+		if (fread(_prior->data(), sizeof(double), n, fp) != (size_t)n)
+			throw "failed to read duration prior in nphsmm::load";
+		if (fread(_cprior->data(), sizeof(double), n, fp) != (size_t)n)
+			throw "failed to read type change prior in nphsmm::load";
+		for (auto k = 0; k < chunktype2::n; ++k) {
+			double cdf = 0;
+			int l = 1;
+			for (; cdf < CHUNK_CDF_TH && l < L; ++l)
+				cdf = nb.cdf((*_prior)[k], 1, l-1);
+			(*_clength)[k] = l;
+		}
 	} catch (const char *ex) {
 		throw ex;
 	}
@@ -185,6 +237,20 @@ void nphsmm::init(nsentence& s) {
 		if (x.k == _k) {
 			_resize();
 		}
+		if (x.type >= 0) {
+			int change = 0;
+			type t = wordtype::get(x.wd(0));
+			for (auto j = 0; j < x.len; ++j) {
+				type u = wordtype::get(x.wd(j));
+				if (t != u)
+					++change;
+				t = u;
+			}
+			++(*_words)[x.type];
+			(*_num)[x.type] += x.len-1;
+			(*_length)[x.type] += x.len;
+			(*_change)[x.type] += change;
+		}
 		context *c = (*_chunk)[x.k]->make(s, i);
 		(*_chunk)[x.k]->add(x, c);
 		_class->add(x.k, h);
@@ -214,6 +280,20 @@ void nphsmm::add(nsentence& s) {
 		}
 		cfreq[ch.id]++;
 		kfreq[ch.k]++;
+		if (ch.type >= 0) {
+			int change = 0;
+			type t = wordtype::get(ch.wd(0));
+			for (auto j = 0; j < ch.len; ++j) {
+				type u = wordtype::get(ch.wd(j));
+				if (t != u)
+					++change;
+				t = u;
+			}
+			++(*_words)[ch.type];
+			(*_num)[ch.type] += ch.len-1;
+			(*_length)[ch.type] += ch.len;
+			(*_change)[ch.type] += change;
+		}
 	}
 	int rd[s.size()+1] = {0};
 	rd::shuffle(rd, s.size()+1);
@@ -242,6 +322,20 @@ void nphsmm::remove(nsentence& s) {
 		if (cfreq[ch.id] == 0) {
 			dic->remove(ch);
 			cfreq.erase(ch.id);
+		}
+		if (ch.type >= 0) {
+			int change = 0;
+			type t = wordtype::get(ch.wd(0));
+			for (auto j = 0; j < ch.len; ++j) {
+				type u = wordtype::get(ch.wd(j));
+				if (t != u)
+					++change;
+				t = u;
+			}
+			--(*_words)[ch.type];
+			(*_num)[ch.type] -= ch.len-1;
+			(*_length)[ch.type] -= ch.len;
+			(*_change)[ch.type] -= change;
 		}
 	}
 	for (int i = 0; i < s.size()+1; ++i) {
@@ -276,6 +370,18 @@ void nphsmm::estimate(int iter) {
 		(*_letter)[i]->estimate(iter);
 	}
 	_class->estimate(iter);
+	beta_distribution be;
+	for (auto t = 0; t < chunktype2::n; ++t) {
+		(*_prior)[t] = be(A+(*_words)[t], B+(*_num)[t]);
+		(*_cprior)[t] = be(A+(*_length)[t]-(*_change)[t], B+(*_change)[t]);
+	}
+	for (auto k = 0; k < chunktype2::n; ++k) {
+		double cdf = 0;
+		int l = 1;
+		for (; cdf < CHUNK_CDF_TH && l < L; ++l)
+			cdf = nb.cdf((*_prior)[k], 1, l-1);
+		(*_clength)[k] = l;
+	}
 }
 
 void nphsmm::poisson_correction(int n) {
@@ -370,9 +476,9 @@ nsentence nphsmm::sample(nio& f, int i, nsentence *cur) {
 	return _minfer(f, i, false, cur);
 }
 
-void nphsmm::_forward(clattice& l, int i, const context *c, const context *z, chunk& ch, int k, chunk& prev, int q, vt& a, vt& b, int n, bool unk, bool not_exist) {
+void nphsmm::_forward(clattice2& l, int i, const context *c, const context *z, double& prior, chunk& ch, int k, chunk& prev, int q, vt& a, vt& b, int n, bool unk, bool not_exist) {
 	if (n <= 1) {
-		a.v = math::lse(a.v, b.v+(*_chunk)[k]->lp(ch, c)+_class->lp(k, z), !a.is_init());
+		a.v = math::lse(a.v, b.v+(*_chunk)[k]->lp(ch, c)+_class->lp(k, z)+prior, !a.is_init());
 		if (!a.is_init())
 			a.set(true);
 	} else {
@@ -386,13 +492,13 @@ void nphsmm::_forward(clattice& l, int i, const context *c, const context *z, ch
 				if (!not_exist && n > 1)
 					u = z->find(*r);
 				if (h && u)
-					_forward(l, i-y.len, h, u, ch, k, y, *r, a[prev.len-1][q], b[j][*r], n-1, false, false);
+					_forward(l, i-y.len, h, u, prior, ch, k, y, *r, a[prev.len-1][q], b[j][*r], n-1, false, false);
 				else if (h)
-					_forward(l, i-y.len, h, z, ch, k, y, *r, a[prev.len-1][q], b[j][*r], n-1, false, true);
+					_forward(l, i-y.len, h, z, prior, ch, k, y, *r, a[prev.len-1][q], b[j][*r], n-1, false, true);
 				else if (u)
-					_forward(l, i-y.len, c, u, ch, k, y, *r, a[prev.len-1][q], b[j][*r], n-1, true, false);
+					_forward(l, i-y.len, c, u, prior, ch, k, y, *r, a[prev.len-1][q], b[j][*r], n-1, true, false);
 				else
-					_forward(l, i-y.len, c, z, ch, k, y, *r, a[prev.len-1][q], b[j][*r], n-1, true, true);
+					_forward(l, i-y.len, c, z, prior, ch, k, y, *r, a[prev.len-1][q], b[j][*r], n-1, true, true);
 			}
 		}
 	}
@@ -424,7 +530,7 @@ void nphsmm::_backward(clattice& l, int i, const context *c, const context *z, c
 	}
 }
 
-void nphsmm::_slice(clattice& l, nsentence *cur) {
+void nphsmm::_slice(clattice2& l, nsentence *cur) {
 	beta_distribution be;
 	vector<vector<int> > anchor(l.c.size());
 	for (auto t = 0; t < (int)l.c.size(); ++t)
@@ -465,9 +571,10 @@ void nphsmm::_slice(clattice& l, nsentence *cur) {
 }
 
 nsentence nphsmm::_minfer(nio& f, int i, bool best, nsentence *cur) {
-	clattice l(f, i);
+	clattice2 l(f, i, *_clength);
 	vt dp, am, trm, bos;
 	_slice(l, cur);
+	_length_prior(l);
 	int nw = _n-1;
 	int nc = max(_n-1, 1);
 	vt *node = &bos;
@@ -576,7 +683,7 @@ nsentence nphsmm::_minfer(nio& f, int i, bool best, nsentence *cur) {
 	return s;
 }
 
-void nphsmm::_mfill(clattice& l, vt& dp, vt& am, vt& bos, vt& trm) {
+void nphsmm::_mfill(clattice2& l, vt& dp, vt& am, vt& bos, vt& trm) {
 	int nw = _n-1;
 	for (int t = 0; t < (int)l.c.size(); ++t) {
 		for (int j = 0; j < l.size(t); ++j) {
@@ -587,17 +694,17 @@ void nphsmm::_mfill(clattice& l, vt& dp, vt& am, vt& bos, vt& trm) {
 				continue;
 			for (auto pt = l.begin(t, j); pt != l.end(t, j); ++pt) {
 				int p = *pt;
-				_mchain(l, s, nw, (*_chunk)[p]->h(), false, ch, p, as,
+				_mchain(l, s, nw, (*_chunk)[p]->h(), false, ch, p, l.prior[t][j], as,
 				        dp[t][ch.len][p], (nw >= 1) ? am[t][ch.len] : am[t], trm);
 			}
 		}
 	}
 }
 
-void nphsmm::_mchain(clattice& l, int pos, int d, const context *c, bool unk, chunk& ch, int p, vt& as, vt& dpn, vt& an, vt& trm) {
+void nphsmm::_mchain(clattice2& l, int pos, int d, const context *c, bool unk, chunk& ch, int p, double ln_prior, vt& as, vt& dpn, vt& an, vt& trm) {
 	if (d <= 0) {
 		vector<int> rc;
-		_mcls(max(_n-1, 1), rc, as, dpn, an[p], trm, p, (*_chunk)[p]->lp(ch, c));
+		_mcls(max(_n-1, 1), rc, as, dpn, an[p], trm, p, ln_prior+(*_chunk)[p]->lp(ch, c));
 		return;
 	}
 	for (auto it = as.begin(); it != as.end(); ++it) {
@@ -607,7 +714,7 @@ void nphsmm::_mchain(clattice& l, int pos, int d, const context *c, bool unk, ch
 			continue;
 		chunk& y = (lam > 0 && pos >= 0) ? l.ch(pos, lam) : l.ch(-1, 1);
 		const context *h = (!unk && y.id != 1) ? c->find(y.id) : NULL;
-		_mchain(l, pos-y.len, d-1, h ? h : c, unk || !h, ch, p, child,
+		_mchain(l, pos-y.len, d-1, h ? h : c, unk || !h, ch, p, ln_prior, child,
 		        dpn[lam], (d > 1) ? an[lam] : an, trm);
 	}
 }
@@ -663,7 +770,7 @@ double nphsmm::_mtr(int p, vector<int>& rc, vt& trm) {
 	return leaf.v;
 }
 
-void nphsmm::_mtable(clattice& l, int pos, int d, int e, const context *c, bool unk, chunk& ch, vt& as, vt& trm, vector<int>& cl, vector<int>& cr, vector<double>& tbl, vector<vector<int> >& lpath, vector<vector<int> >& rpath) {
+void nphsmm::_mtable(clattice2& l, int pos, int d, int e, const context *c, bool unk, chunk& ch, vt& as, vt& trm, vector<int>& cl, vector<int>& cr, vector<double>& tbl, vector<vector<int> >& lpath, vector<vector<int> >& rpath) {
 	if (d > 0) {
 		for (auto it = as.begin(); it != as.end(); ++it) {
 			int lam = it->first;
@@ -696,6 +803,29 @@ void nphsmm::_mtable(clattice& l, int pos, int d, int e, const context *c, bool 
 			lpath.push_back(cl);
 			rpath.push_back(cr);
 			cr.pop_back();
+		}
+	}
+}
+
+void nphsmm::_length_prior(clattice2& l) {
+	l.prior.resize(l.c.size());
+	for (auto t = 0; t < (int)l.c.size(); ++t) {
+		l.prior[t].resize(l.c[t].size(), 0);
+		for (auto i = 0; i < (int)l.c[t].size(); ++i) {
+			chunk& c = l.c[t][i];
+			if (c.type < 0)
+				continue;
+			int change = 0;
+			type tp = wordtype::get(c.wd(0));
+			for (auto j = 0; j < c.len; ++j) {
+				type u = wordtype::get(c.wd(j));
+				if (tp != u)
+					++change;
+				tp = u;
+			}
+			double pr_dur = max(ZERO, nb.density((*_prior)[c.type], 1, c.len-1));
+			double pr_chg = max(ZERO, nb.density((*_cprior)[c.type], c.len-change, change));
+			l.prior[t][i] = log(pr_dur)+log(pr_chg);
 		}
 	}
 }
