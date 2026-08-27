@@ -24,7 +24,7 @@ static unordered_map<int, int> freq;
 static negative_binomial nb;
 
 //nnpylm::nnpylm(int n, npylm *lm): _n(n), _lm(lm), _chunk(new hpyp(_n)), _word(lm->_word), _letter(lm->_letter) {
-nnpylm::nnpylm(int n, int m, int l): _n(n),  _chunk(new hpyp(_n)), _word(new hpyp(m)), _letter(new vpyp(l)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _len(new vector<int>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)), _lprior(new vector<double>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _chsize(new vector<int>(chunktype2::n, 0)) {
+nnpylm::nnpylm(int n, int m, int l): _n(n), _dur_mu(0.5), _dur_kappa(2.0), _dur_r(0.0), _max_chunk(0), _chunk(new hpyp(_n)), _word(new hpyp(m)), _letter(new vpyp(l)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _len(new vector<int>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)), _lprior(new vector<double>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _chsize(new vector<int>(chunktype2::n, 0)) {
 	_chunk->set_base(_word.get());
 	_word->set_base(_letter.get());
 	beta_distribution be;
@@ -33,7 +33,7 @@ nnpylm::nnpylm(int n, int m, int l): _n(n),  _chunk(new hpyp(_n)), _word(new hpy
 	_update_chsize();
 }
 
-nnpylm::nnpylm():_n(1), _chunk(new hpyp(_n)), _word(new hpyp(2)), _letter(new vpyp(10)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _len(new vector<int>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)), _lprior(new vector<double>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _chsize(new vector<int>(chunktype2::n, 0)) {
+nnpylm::nnpylm():_n(1), _dur_mu(0.5), _dur_kappa(2.0), _dur_r(0.0), _max_chunk(0), _chunk(new hpyp(_n)), _word(new hpyp(2)), _letter(new vpyp(10)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _len(new vector<int>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)), _lprior(new vector<double>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _chsize(new vector<int>(chunktype2::n, 0)) {
 	_chunk->set_base(_word.get());
 	_word->set_base(_letter.get());
 	beta_distribution be;
@@ -43,6 +43,17 @@ nnpylm::nnpylm():_n(1), _chunk(new hpyp(_n)), _word(new hpyp(2)), _letter(new vp
 }
 
 nnpylm::~nnpylm() {
+}
+
+void nnpylm::set_duration_prior(double mu, double kappa, double r) {
+	_dur_mu = mu;
+	_dur_kappa = kappa;
+	_dur_r = r;
+}
+
+void nnpylm::set_max_chunk(int n) {
+	_max_chunk = n;
+	_update_chsize();
 }
 
 void nnpylm::add(nsentence& s) {
@@ -112,7 +123,10 @@ void nnpylm::estimate(int iter) {
 	_letter->estimate(iter);
 	beta_distribution be;
 	for (auto t = 0; t < chunktype2::n; ++t) {
-		(*_lprior)[t] = be(A+(*_words)[t], B+(*_num)[t]);
+		double kappa = _dur_kappa;
+		if (_dur_r > 0 && (*_words)[t] > 0)
+			kappa = _dur_r * (*_words)[t];
+		(*_lprior)[t] = be(kappa*_dur_mu+(*_words)[t], kappa*(1.-_dur_mu)+(*_num)[t]);
 		(*_cprior)[t] = be(A+(*_len)[t]-(*_change)[t], B+(*_change)[t]);
 	}
 	_update_chsize();
@@ -154,6 +168,14 @@ void nnpylm::save(const char *file) {
 			throw "failed to save type duration prior in nnpylm::save";
 		if (fwrite(_cprior->data(), sizeof(double), n, fp) != (size_t)n)
 			throw "failed to save type change prior in nnpylm::save";
+		if (fwrite(&_dur_mu, sizeof(double), 1, fp) != 1)
+			throw "failed to save _dur_mu in nnpylm::save";
+		if (fwrite(&_dur_kappa, sizeof(double), 1, fp) != 1)
+			throw "failed to save _dur_kappa in nnpylm::save";
+		if (fwrite(&_dur_r, sizeof(double), 1, fp) != 1)
+			throw "failed to save _dur_r in nnpylm::save";
+		if (fwrite(&_max_chunk, sizeof(int), 1, fp) != 1)
+			throw "failed to save _max_chunk in nnpylm::save";
 	} catch (const char *ex) {
 		throw ex;
 	}
@@ -178,6 +200,18 @@ void nnpylm::load(const char *file) {
 			throw "failed to load type duration prior in nnpylm::load";
 		if (fread(_cprior->data(), sizeof(double), n, fp) != (size_t)n)
 			throw "failed to load type change prior in nnpylm::load";
+		double dur_mu = 0.5;
+		double dur_kappa = 2.0;
+		double dur_r = 0.0;
+		int max_chunk = 0;
+		if (fread(&dur_mu, sizeof(double), 1, fp) == 1)
+			_dur_mu = dur_mu;
+		if (fread(&dur_kappa, sizeof(double), 1, fp) == 1)
+			_dur_kappa = dur_kappa;
+		if (fread(&dur_r, sizeof(double), 1, fp) == 1)
+			_dur_r = dur_r;
+		if (fread(&max_chunk, sizeof(int), 1, fp) == 1)
+			_max_chunk = max_chunk;
 		_update_chsize();
 	} catch (const char *ex) {
 		throw ex;
@@ -340,6 +374,10 @@ void nnpylm::_type_prior(clattice2& l) {
 
 void nnpylm::_update_chsize() {
 	for (auto k = 0; k < chunktype2::n; ++k) {
+		if (_max_chunk > 0) {
+			(*_chsize)[k] = _max_chunk;
+			continue;
+		}
 		double cdf = 0;
 		int l = 1;
 		for (; cdf < CHUNK_CDF_TH && l < L; ++l)

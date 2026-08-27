@@ -22,6 +22,7 @@ namespace npbnlp {
 			virtual sentence parse(io& f, int i);
 			/* virtual void set(int v, int k); */
 			virtual void set_k(int k);
+			virtual void set_duration_prior(double mu, double kappa, double r);
 			virtual int n();
 			virtual int m();
 			virtual int l();
@@ -39,6 +40,9 @@ namespace npbnlp {
 			int _K;
 			double _a;
 			double _b;
+			double _dur_mu;
+			double _dur_kappa;
+			double _dur_r;
 			std::shared_ptr<hpyp> _pos;
 			std::shared_ptr<std::vector<std::shared_ptr<hpyp> > > _word;
 			std::shared_ptr<std::vector<std::shared_ptr<vpyp> > > _letter;

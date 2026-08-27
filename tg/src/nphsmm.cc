@@ -25,7 +25,7 @@ static unordered_map<int, int> cfreq;
 static unordered_map<int, int> kfreq;
 static negative_binomial nb;
 
-nphsmm::nphsmm(): _n(1), _m(2), _l(10), _k(20), _v(C), _K(K), _a(1), _b(1), _class(new hpyp(_n)), _chunk(new vector<shared_ptr<hpyp> >), _word(new vector<shared_ptr<hpyp> >), _letter(new vector<shared_ptr<vpyp> >), _prior(new vector<double>(chunktype2::n, 0)), _length(new vector<int>(chunktype2::n, 0)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _clength(new vector<int>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)) {
+nphsmm::nphsmm(): _n(1), _m(2), _l(10), _k(20), _v(C), _K(K), _a(1), _b(1), _dur_mu(0.5), _dur_kappa(2.0), _dur_r(0.0), _max_chunk(0), _class(new hpyp(_n)), _chunk(new vector<shared_ptr<hpyp> >), _word(new vector<shared_ptr<hpyp> >), _letter(new vector<shared_ptr<vpyp> >), _prior(new vector<double>(chunktype2::n, 0)), _length(new vector<int>(chunktype2::n, 0)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _clength(new vector<int>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)) {
 	//_class->set_v(K);
 	for (auto i = 0; i < _k+1; ++i) {
 		_chunk->push_back(shared_ptr<hpyp>(new hpyp(_n)));
@@ -37,16 +37,10 @@ nphsmm::nphsmm(): _n(1), _m(2), _l(10), _k(20), _v(C), _K(K), _a(1), _b(1), _cla
 	beta_distribution be;
 	for (auto& p : *_prior) p = be(A, B);
 	for (auto& p : *_cprior) p = be(A, B);
-	for (auto k = 0; k < chunktype2::n; ++k) {
-		double cdf = 0;
-		int l = 1;
-		for (; cdf < CHUNK_CDF_TH && l < L; ++l)
-			cdf = nb.cdf((*_prior)[k], 1, l-1);
-		(*_clength)[k] = l;
-	}
+	_update_clength();
 }
 
-nphsmm::nphsmm(int n, int m, int l, int k): _n(n), _m(m), _l(l), _k(k), _v(C), _K(K), _a(1), _b(1), _class(new hpyp(_n)), _chunk(new vector<shared_ptr<hpyp> >), _word(new vector<shared_ptr<hpyp> >), _letter(new vector<shared_ptr<vpyp> >), _prior(new vector<double>(chunktype2::n, 0)), _length(new vector<int>(chunktype2::n, 0)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _clength(new vector<int>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)) {
+nphsmm::nphsmm(int n, int m, int l, int k): _n(n), _m(m), _l(l), _k(k), _v(C), _K(K), _a(1), _b(1), _dur_mu(0.5), _dur_kappa(2.0), _dur_r(0.0), _max_chunk(0), _class(new hpyp(_n)), _chunk(new vector<shared_ptr<hpyp> >), _word(new vector<shared_ptr<hpyp> >), _letter(new vector<shared_ptr<vpyp> >), _prior(new vector<double>(chunktype2::n, 0)), _length(new vector<int>(chunktype2::n, 0)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _clength(new vector<int>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)) {
 	//_class->set_v(K);
 	for (auto i = 0; i < _k+1; ++i) {
 		_chunk->push_back(shared_ptr<hpyp>(new hpyp(_n)));
@@ -58,13 +52,7 @@ nphsmm::nphsmm(int n, int m, int l, int k): _n(n), _m(m), _l(l), _k(k), _v(C), _
 	beta_distribution be;
 	for (auto& p : *_prior) p = be(A, B);
 	for (auto& p : *_cprior) p = be(A, B);
-	for (auto k = 0; k < chunktype2::n; ++k) {
-		double cdf = 0;
-		int l = 1;
-		for (; cdf < CHUNK_CDF_TH && l < L; ++l)
-			cdf = nb.cdf((*_prior)[k], 1, l-1);
-		(*_clength)[k] = l;
-	}
+	_update_clength();
 }
 
 nphsmm::~nphsmm() {
@@ -85,6 +73,17 @@ void nphsmm::set_k(int k) {
 		return;
 	_K = k;
 	_k = min(_k, _K);
+}
+
+void nphsmm::set_duration_prior(double mu, double kappa, double r) {
+	_dur_mu = mu;
+	_dur_kappa = kappa;
+	_dur_r = r;
+}
+
+void nphsmm::set_max_chunk(int n) {
+	_max_chunk = n;
+	_update_clength();
 }
 
 int nphsmm::n() {
@@ -141,6 +140,14 @@ void nphsmm::save(const char *file) {
 			throw "failed to save duration prior in nphsmm::save";
 		if (fwrite(_cprior->data(), sizeof(double), n, fp) != (size_t)n)
 			throw "failed to save type change prior in nphsmm::save";
+		if (fwrite(&_dur_mu, sizeof(double), 1, fp) != 1)
+			throw "failed to save _dur_mu in nphsmm::save";
+		if (fwrite(&_dur_kappa, sizeof(double), 1, fp) != 1)
+			throw "failed to save _dur_kappa in nphsmm::save";
+		if (fwrite(&_dur_r, sizeof(double), 1, fp) != 1)
+			throw "failed to save _dur_r in nphsmm::save";
+		if (fwrite(&_max_chunk, sizeof(int), 1, fp) != 1)
+			throw "failed to save _max_chunk in nphsmm::save";
 	} catch (const char *ex) {
 		throw ex;
 	}
@@ -191,13 +198,19 @@ void nphsmm::load(const char *file) {
 			throw "failed to read duration prior in nphsmm::load";
 		if (fread(_cprior->data(), sizeof(double), n, fp) != (size_t)n)
 			throw "failed to read type change prior in nphsmm::load";
-		for (auto k = 0; k < chunktype2::n; ++k) {
-			double cdf = 0;
-			int l = 1;
-			for (; cdf < CHUNK_CDF_TH && l < L; ++l)
-				cdf = nb.cdf((*_prior)[k], 1, l-1);
-			(*_clength)[k] = l;
-		}
+		double dur_mu = 0.5;
+		double dur_kappa = 2.0;
+		double dur_r = 0.0;
+		int max_chunk = 0;
+		if (fread(&dur_mu, sizeof(double), 1, fp) == 1)
+			_dur_mu = dur_mu;
+		if (fread(&dur_kappa, sizeof(double), 1, fp) == 1)
+			_dur_kappa = dur_kappa;
+		if (fread(&dur_r, sizeof(double), 1, fp) == 1)
+			_dur_r = dur_r;
+		if (fread(&max_chunk, sizeof(int), 1, fp) == 1)
+			_max_chunk = max_chunk;
+		_update_clength();
 	} catch (const char *ex) {
 		throw ex;
 	}
@@ -372,10 +385,21 @@ void nphsmm::estimate(int iter) {
 	_class->estimate(iter);
 	beta_distribution be;
 	for (auto t = 0; t < chunktype2::n; ++t) {
-		(*_prior)[t] = be(A+(*_words)[t], B+(*_num)[t]);
+		double kappa = _dur_kappa;
+		if (_dur_r > 0 && (*_words)[t] > 0)
+			kappa = _dur_r * (*_words)[t];
+		(*_prior)[t] = be(kappa*_dur_mu+(*_words)[t], kappa*(1.-_dur_mu)+(*_num)[t]);
 		(*_cprior)[t] = be(A+(*_length)[t]-(*_change)[t], B+(*_change)[t]);
 	}
+	_update_clength();
+}
+
+void nphsmm::_update_clength() {
 	for (auto k = 0; k < chunktype2::n; ++k) {
+		if (_max_chunk > 0) {
+			(*_clength)[k] = _max_chunk;
+			continue;
+		}
 		double cdf = 0;
 		int l = 1;
 		for (; cdf < CHUNK_CDF_TH && l < L; ++l)

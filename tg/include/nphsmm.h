@@ -23,6 +23,8 @@ namespace npbnlp {
 			virtual void init(nsentence& s);
 			/* virtual void set(int v, int k); */
 			virtual void set_k(int k);
+			virtual void set_duration_prior(double mu, double kappa, double r);
+			virtual void set_max_chunk(int n);
 			virtual int n();
 			virtual int m();
 			virtual int l();
@@ -40,6 +42,10 @@ namespace npbnlp {
 			int _K;
 			double _a;
 			double _b;
+			double _dur_mu;
+			double _dur_kappa;
+			double _dur_r;
+			int _max_chunk;
 			std::shared_ptr<hpyp> _class;
 			std::shared_ptr<std::vector<std::shared_ptr<hpyp> > > _chunk;
 			std::shared_ptr<std::vector<std::shared_ptr<hpyp> > > _word;
@@ -62,6 +68,7 @@ namespace npbnlp {
 			void _mtable(clattice2& l, int pos, int d, int e, const context *c, bool unk, chunk& ch, vt& as, vt& trm, std::vector<int>& cl, std::vector<int>& cr, std::vector<double>& tbl, std::vector<std::vector<int> >& lpath, std::vector<std::vector<int> >& rpath);
 			void _slice(clattice2& l, nsentence *cur);
 			void _length_prior(clattice2& l);
+			void _update_clength();
 			void _resize();
 			void _shrink();
 		private:

@@ -27,7 +27,7 @@ static unordered_map<int, int> wfreq;
 static unordered_map<int, int> pfreq;
 static negative_binomial nb;
 
-phsmm::phsmm():_n(1),_m(10),_l(2),_k(20),_v(C),_K(K),_a(1),_b(1),_pos(new hpyp(_l)),_word(new vector<shared_ptr<hpyp> >),_letter(new vector<shared_ptr<vpyp> >),_lprior(new vector<double>(chartype::n, 0)),_cprior(new vector<double>(chartype::n, 0)),_num(new vector<int>(chartype::n, 0)),_change(new vector<int>(chartype::n, 0)),_len(new vector<int>(chartype::n, 0)),_words(new vector<int>(chartype::n, 0)) {
+phsmm::phsmm():_n(1),_m(10),_l(2),_k(20),_v(C),_K(K),_a(1),_b(1),_dur_mu(0.5),_dur_kappa(2.0),_dur_r(0.0),_pos(new hpyp(_l)),_word(new vector<shared_ptr<hpyp> >),_letter(new vector<shared_ptr<vpyp> >),_lprior(new vector<double>(chartype::n, 0)),_cprior(new vector<double>(chartype::n, 0)),_num(new vector<int>(chartype::n, 0)),_change(new vector<int>(chartype::n, 0)),_len(new vector<int>(chartype::n, 0)),_words(new vector<int>(chartype::n, 0)) {
 	//_pos->set_v(_K);
 	for (auto i = 0; i < _k+1; ++i) {
 		_word->push_back(shared_ptr<hpyp>(new hpyp(_n)));
@@ -43,7 +43,7 @@ phsmm::phsmm():_n(1),_m(10),_l(2),_k(20),_v(C),_K(K),_a(1),_b(1),_pos(new hpyp(_
 		p = 1.-be(A, B);
 }
 
-phsmm::phsmm(int n, int m, int l, int k):_n(n),_m(m),_l(l),_k(k),_v(C),_K(K),_a(1),_b(1),_pos(new hpyp(_l)),_word(new vector<shared_ptr<hpyp> >),_letter(new vector<shared_ptr<vpyp> >),_lprior(new vector<double>(chartype::n, 0)),_cprior(new vector<double>(chartype::n, 0)),_num(new vector<int>(chartype::n, 0)),_change(new vector<int>(chartype::n, 0)),_len(new vector<int>(chartype::n, 0)),_words(new vector<int>(chartype::n, 0)) {
+phsmm::phsmm(int n, int m, int l, int k):_n(n),_m(m),_l(l),_k(k),_v(C),_K(K),_a(1),_b(1),_dur_mu(0.5),_dur_kappa(2.0),_dur_r(0.0),_pos(new hpyp(_l)),_word(new vector<shared_ptr<hpyp> >),_letter(new vector<shared_ptr<vpyp> >),_lprior(new vector<double>(chartype::n, 0)),_cprior(new vector<double>(chartype::n, 0)),_num(new vector<int>(chartype::n, 0)),_change(new vector<int>(chartype::n, 0)),_len(new vector<int>(chartype::n, 0)),_words(new vector<int>(chartype::n, 0)) {
 	//_pos->set_v(_K);
 	for (auto i = 0; i < _k+1; ++i) {
 		_word->push_back(shared_ptr<hpyp>(new hpyp(_n)));
@@ -77,6 +77,12 @@ void phsmm::set_k(int k) {
 		return;
 	_K = k;
 	_k = min(_k, _K);
+}
+
+void phsmm::set_duration_prior(double mu, double kappa, double r) {
+	_dur_mu = mu;
+	_dur_kappa = kappa;
+	_dur_r = r;
 }
 
 int phsmm::n() {
@@ -128,6 +134,12 @@ void phsmm::save(const char *file) {
 			throw "failed to save duration prior in phsmm::save";
 		if (fwrite(_cprior->data(), sizeof(double), n, fp) != n)
 			throw "failed to save type change prior in phsmm::save";
+		if (fwrite(&_dur_mu, sizeof(double), 1, fp) != 1)
+			throw "failed to save _dur_mu in phsmm::save";
+		if (fwrite(&_dur_kappa, sizeof(double), 1, fp) != 1)
+			throw "failed to save _dur_kappa in phsmm::save";
+		if (fwrite(&_dur_r, sizeof(double), 1, fp) != 1)
+			throw "failed to save _dur_r in phsmm::save";
 	} catch (const char *ex) {
 		throw ex;
 	}
@@ -170,6 +182,15 @@ void phsmm::load(const char *file) {
 			throw "failed to read duration prior in phsmm::load";
 		if (fread(_cprior->data(), sizeof(double), n, fp) != n)
 			throw "failed to read type change prior in phsmm::load";
+		double dur_mu = 0.5;
+		double dur_kappa = 2.0;
+		double dur_r = 0.0;
+		if (fread(&dur_mu, sizeof(double), 1, fp) == 1)
+			_dur_mu = dur_mu;
+		if (fread(&dur_kappa, sizeof(double), 1, fp) == 1)
+			_dur_kappa = dur_kappa;
+		if (fread(&dur_r, sizeof(double), 1, fp) == 1)
+			_dur_r = dur_r;
 	} catch (const char *ex) {
 		throw ex;
 	}
@@ -379,7 +400,10 @@ void phsmm::estimate(int iter) {
 	beta_distribution be;
 	for (auto t = 0; t < chartype::n; ++t) {
 		// Each word contributes one termination and len-1 continuations.
-		(*_lprior)[t] = be(A+(*_words)[t], B+(*_num)[t]);
+		double kappa = _dur_kappa;
+		if (_dur_r > 0 && (*_words)[t] > 0)
+			kappa = _dur_r * (*_words)[t];
+		(*_lprior)[t] = be(kappa*_dur_mu+(*_words)[t], kappa*(1.-_dur_mu)+(*_num)[t]);
 		// _type_prior scores a word as density(p, len-change, change), so the
 		// successes the likelihood counts sum to _len-_change, not _num-_change.
 		// The len-1 adjacent pairs would give _num-_change, but density() returns

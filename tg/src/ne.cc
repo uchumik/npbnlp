@@ -28,6 +28,10 @@ static int dmp = 0;
 static int tokenized = 0;
 static double a = 1;
 static double b = 5;
+static double dur_mu = 0.5;
+static double dur_kappa = 2.0;
+static double dur_r = 0.0;
+static int max_chunk = 0;
 static string train;
 static string test;
 static string model("nphsmm.model");
@@ -58,6 +62,10 @@ void usage(int argc, char **argv) {
 	cout << "--tokenized=bool(default 0)\n";
 	cout << "-a double(default 1), parameter of beta distribution for slice" << endl;
 	cout << "-b double(default 5), parameter of beta distribution for slice" << endl;
+	cout << "--dur_mu=double(default 0.5)\n";
+	cout << "--dur_kappa=double(default 2.0)\n";
+	cout << "--dur_r=double(default 0.0)\n";
+	cout << "--max_chunk=int(default 0)\n";
 	exit(1);
 }
 
@@ -89,6 +97,14 @@ int read_long_param(const char *opt, const char *arg) {
 		threads = atoi(arg);
 	} else if (check(opt, "dump")) {
 		dmp = atoi(arg);
+	} else if (check(opt, "dur_mu")) {
+		dur_mu = atof(arg);
+	} else if (check(opt, "dur_kappa")) {
+		dur_kappa = atof(arg);
+	} else if (check(opt, "dur_r")) {
+		dur_r = atof(arg);
+	} else if (check(opt, "max_chunk")) {
+		max_chunk = atoi(arg);
 	} else {
 		return 1;
 	}
@@ -118,6 +134,10 @@ int read_param(int argc, char **argv) {
 			{"threads", required_argument, 0, 0},
 			{"dump", required_argument, 0, 0},
 			{"tokenized", no_argument, &tokenized, 1},
+			{"dur_mu", required_argument, 0, 0},
+			{"dur_kappa", required_argument, 0, 0},
+			{"dur_r", required_argument, 0, 0},
+			{"max_chunk", required_argument, 0, 0},
 			{0, 0, 0, 0}
 		};
 		int option_index = 0;
@@ -214,6 +234,8 @@ int tokenize(io& f, vector<sentence>& c) {
 
 int init(nio& f, vector<nsentence>& corpus) {
 	nnpylm chunker(n, m, l);
+	chunker.set_duration_prior(dur_mu, dur_kappa, dur_r);
+	chunker.set_max_chunk(max_chunk);
 	if (corpus.size() < f.head.size()-1) {
 		corpus.resize(f.head.size()-1);
 	}
@@ -279,6 +301,8 @@ int init(nio& f, vector<nsentence>& corpus) {
 int mcmc(nio& f, vector<nsentence>& corpus) {
 	nphsmm lm(n, m, l, k);
 	lm.set_k(K);
+	lm.set_duration_prior(dur_mu, dur_kappa, dur_r);
+	lm.set_max_chunk(max_chunk);
 	lm.slice(a, b);
 #ifdef _OPENMP
 	omp_set_num_threads(threads);

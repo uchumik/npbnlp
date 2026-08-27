@@ -20,6 +20,10 @@ static int threads = 4;
 static int epoch = 500;
 static int dmp = 0;
 static int tokenized = 0;
+static double dur_mu = 0.5;
+static double dur_kappa = 2.0;
+static double dur_r = 0.0;
+static int max_chunk = 0;
 static string train;
 static string test;
 static string tokenizer("npylm.model");
@@ -47,6 +51,10 @@ void usage(int argc, char **argv) {
 	cout << "-e, --epoch=int(default 500)\n";
 	cout << "-t, --threads=int(default 4)\n";
 	cout << "--tokenized=bool(default 0)\n";
+	cout << "--dur_mu=double(default 0.5)\n";
+	cout << "--dur_kappa=double(default 2.0)\n";
+	cout << "--dur_r=double(default 0.0)\n";
+	cout << "--max_chunk=int(default 0)\n";
 	exit(1);
 }
 
@@ -76,6 +84,14 @@ int read_long_param(const char *opt, const char *arg) {
 		dmp = atoi(arg);
 	} else if (check(opt, "tokenizer")) {
 		tokenizer = arg;
+	} else if (check(opt, "dur_mu")) {
+		dur_mu = atof(arg);
+	} else if (check(opt, "dur_kappa")) {
+		dur_kappa = atof(arg);
+	} else if (check(opt, "dur_r")) {
+		dur_r = atof(arg);
+	} else if (check(opt, "max_chunk")) {
+		max_chunk = atoi(arg);
 	} else {
 		return 1;
 	}
@@ -104,6 +120,10 @@ int read_param(int argc, char **argv) {
 			{"dump", required_argument, 0,0},
 			{"tokenizer", required_argument, 0,0},
 			{"tokenized", no_argument, &tokenized, 1},
+			{"dur_mu", required_argument, 0, 0},
+			{"dur_kappa", required_argument, 0, 0},
+			{"dur_r", required_argument, 0, 0},
+			{"max_chunk", required_argument, 0, 0},
 			{0, 0, 0, 0}
 		};
 		int option_index = 0;
@@ -213,6 +233,8 @@ int mcmc() {
 		l = lm.m();
 	}
 	nnpylm chunker(n, m, l);
+	chunker.set_duration_prior(dur_mu, dur_kappa, dur_r);
+	chunker.set_max_chunk(max_chunk);
 #ifdef _OPENMP
 	omp_set_num_threads(threads);
 #endif
