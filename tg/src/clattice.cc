@@ -140,68 +140,6 @@ vector<int>::iterator clattice::end(int i, int j) {
 	return k[i][j].end();
 }
 
-clattice2::clattice2(nio& f, int i, vector<int>& chsize) {
-	int head = f.head[i];
-	int tail = f.head[i+1];
-	vector<type> wt;
-	for (auto j = head; j < tail; ++j)
-		wt.push_back(wordtype::get((*f.raw)[j]));
-	c.resize(wt.size());
-	k.resize(wt.size());
-	shared_ptr<cid> dic = cid::create();
-	for (auto j = 0; j < (int)wt.size(); ++j) {
-		chtype t = chunktype2::start(wt[j]);
-		for (auto z = j; z >= 0 && j-z < chsize[t]; --z) {
-			chunk ch(*f.raw, head+z, 1+j-z);
-			ch.id = (*dic)[ch];
-			if (z > 0)
-				t = chunktype2::transition(t, wt[z-1], wt[z]);
-			ch.type = chunktype2::get(ch);
-			if (ch.type < 0)
-				break;
-			c[j].push_back(ch);
-		}
-		k[j].resize(c[j].size());
-	}
-}
-
-clattice2::~clattice2() {
-}
-
-chunk& clattice2::ch(int i, int len) {
-	if (i < 0 || i >= (int)c.size())
-		return eos;
-	if (len-1 >= (int)c[i].size())
-		throw "invalid chunk size";
-	return c[i][len-1];
-}
-
-chunk* clattice2::cp(int i, int len) {
-	if (i < 0 || i >= (int)c.size())
-		return &eos;
-	if (len-1 >= (int)c[i].size())
-		throw "invalid chunk size";
-	return &c[i][len-1];
-}
-
-int clattice2::size(int i) {
-	if (i < 0 || i >= (int)c.size())
-		return 1;
-	return c[i].size();
-}
-
-vector<int>::iterator clattice2::begin(int i, int j) {
-	if (i < 0 || i >= (int)k.size())
-		return bos.begin();
-	return k[i][j].begin();
-}
-
-vector<int>::iterator clattice2::end(int i, int j) {
-	if (i < 0 || i >= (int)k.size())
-		return bos.end();
-	return k[i][j].end();
-}
-
 int clattice::_chsize(type& t, type& u) {
 	switch (u) {
 		case U_HIRAGANA:
