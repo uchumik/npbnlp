@@ -18,6 +18,7 @@
 #define CHUNK_CDF_TH 0.999
 #define L 50
 #define ZERO 1e-16
+#define DEFAULT_H log(1e-4)
 using namespace std;
 using namespace npbnlp;
 
@@ -26,6 +27,7 @@ static unordered_map<int, int> kfreq;
 static negative_binomial nb;
 
 nphsmm::nphsmm(): _n(1), _m(2), _l(10), _k(20), _v(C), _K(K), _a(1), _b(1), _dur_mu(0.5), _dur_kappa(2.0), _dur_r(0.0), _max_chunk(0), _class(new hpyp(_n)), _chunk(new vector<shared_ptr<hpyp> >), _word(new vector<shared_ptr<hpyp> >), _letter(new vector<shared_ptr<vpyp> >), _prior(new vector<double>(chunktype2::n, 0)), _length(new vector<int>(chunktype2::n, 0)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _clength(new vector<int>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)) {
+	_hl = DEFAULT_H;
 	//_class->set_v(K);
 	for (auto i = 0; i < _k+1; ++i) {
 		_chunk->push_back(shared_ptr<hpyp>(new hpyp(_n)));
@@ -41,6 +43,7 @@ nphsmm::nphsmm(): _n(1), _m(2), _l(10), _k(20), _v(C), _K(K), _a(1), _b(1), _dur
 }
 
 nphsmm::nphsmm(int n, int m, int l, int k): _n(n), _m(m), _l(l), _k(k), _v(C), _K(K), _a(1), _b(1), _dur_mu(0.5), _dur_kappa(2.0), _dur_r(0.0), _max_chunk(0), _class(new hpyp(_n)), _chunk(new vector<shared_ptr<hpyp> >), _word(new vector<shared_ptr<hpyp> >), _letter(new vector<shared_ptr<vpyp> >), _prior(new vector<double>(chunktype2::n, 0)), _length(new vector<int>(chunktype2::n, 0)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _clength(new vector<int>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)) {
+	_hl = DEFAULT_H;
 	//_class->set_v(K);
 	for (auto i = 0; i < _k+1; ++i) {
 		_chunk->push_back(shared_ptr<hpyp>(new hpyp(_n)));
@@ -56,6 +59,15 @@ nphsmm::nphsmm(int n, int m, int l, int k): _n(n), _m(m), _l(l), _k(k), _v(C), _
 }
 
 nphsmm::~nphsmm() {
+}
+
+void nphsmm::set_h(double h) {
+	_hl = h;
+	_class->set_h(h);
+	for (auto i = 0; i < (int)_chunk->size(); ++i) {
+		(*_chunk)[i]->set_h(h);
+		(*_word)[i]->set_h(h);
+	}
 }
 
 /* void nphsmm::set(int v, int k) {
@@ -148,6 +160,8 @@ void nphsmm::save(const char *file) {
 			throw "failed to save _dur_r in nphsmm::save";
 		if (fwrite(&_max_chunk, sizeof(int), 1, fp) != 1)
 			throw "failed to save _max_chunk in nphsmm::save";
+		if (fwrite(&_hl, sizeof(double), 1, fp) != 1)
+			throw "failed to save _hl in nphsmm::save";
 	} catch (const char *ex) {
 		throw ex;
 	}
@@ -210,6 +224,9 @@ void nphsmm::load(const char *file) {
 			_dur_r = dur_r;
 		if (fread(&max_chunk, sizeof(int), 1, fp) == 1)
 			_max_chunk = max_chunk;
+		if (fread(&_hl, sizeof(double), 1, fp) != 1)
+			_hl = DEFAULT_H;
+		set_h(_hl);
 		_update_clength();
 	} catch (const char *ex) {
 		throw ex;
@@ -858,11 +875,12 @@ void nphsmm::_resize() {
 	if (_k+1 > _K)
 		return;
 	++_k;
-	_chunk->resize(_k+1, shared_ptr<hpyp>(new hpyp(_n)));
-	_word->resize(_k+1, shared_ptr<hpyp>(new hpyp(_m)));
-	_letter->resize(_k+1, shared_ptr<vpyp>(new vpyp(_l)));
+	_chunk->push_back(shared_ptr<hpyp>(new hpyp(_n)));
+	_word->push_back(shared_ptr<hpyp>(new hpyp(_m)));
+	_letter->push_back(shared_ptr<vpyp>(new vpyp(_l)));
 	(*_chunk)[_k]->set_base((*_word)[_k].get());
 	(*_word)[_k]->set_base((*_letter)[_k].get());
+	(*_chunk)[_k]->set_h(_hl);
 }
 
 void nphsmm::_shrink() {

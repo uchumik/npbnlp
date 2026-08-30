@@ -11,7 +11,7 @@
 #define check(opt,arg) (strcmp(opt,arg) == 0)
 #define PBSTR "||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||"
 #define PBWIDTH 60
-#define NPYLM_EPOCH 200
+#define NPYLM_EPOCH 20
 
 using namespace std;
 using namespace npbnlp;
@@ -24,12 +24,15 @@ static int K = 50; // max pos size
 static int threads = 4;
 static int epoch = 500;
 static int dmp = 0;
+static int init_epoch = NPYLM_EPOCH;
 static int ckpt = 0;
 static double a = 1;
 static double b = 5;
 static double dur_mu = 0.5;
 static double dur_kappa = 2.0;
 static double dur_r = 0.0;
+static double floor_h = log(1e-4);
+static bool floor_set = false;
 static string train;
 static string test;
 static string model("phsmm.model");
@@ -55,12 +58,14 @@ void usage(int argc, char **argv) {
 	cout << "-k, --pos=int(default 50)\n";
 	cout << "-e, --epoch=int(default 500)\n";
 	cout << "--ckpt=int(snapshot interval, default 0)\n";
+	cout << "--init_epoch=int(npylm initialization epoch, default 20)\n";
 	cout << "-t, --threads=int(default 4)\n";
 	cout << "-a double(default 1), parameter of beta distribution for slice" << endl;
 	cout << "-b double(default 5), parameter of beta distribution for slice" << endl;
 	cout << "--dur_mu=double(default 0.5)\n";
 	cout << "--dur_kappa=double(default 2.0)\n";
 	cout << "--dur_r=double(default 0.0)\n";
+	cout << "--floor=double(default 1e-4)\n";
 	exit(1);
 }
 
@@ -88,6 +93,8 @@ int read_long_param(const char *opt, const char *arg) {
 		threads = atoi(arg);
 	} else if (check(opt, "dump")) {
 		dmp = atoi(arg);
+	} else if (check(opt, "init_epoch")) {
+		init_epoch = atoi(arg);
 	} else if (check(opt, "ckpt")) {
 		ckpt = atoi(arg);
 	} else if (check(opt, "dur_mu")) {
@@ -96,6 +103,12 @@ int read_long_param(const char *opt, const char *arg) {
 		dur_kappa = atof(arg);
 	} else if (check(opt, "dur_r")) {
 		dur_r = atof(arg);
+	} else if (check(opt, "floor")) {
+		double fl = atof(arg);
+		if (fl <= 0)
+			throw "invalid --floor";
+		floor_h = log(fl);
+		floor_set = true;
 	} else {
 		return 1;
 	}
@@ -123,9 +136,11 @@ int read_param(int argc, char **argv) {
 			{"threads", required_argument, 0, 0},
 			{"dump", required_argument, 0, 0},
 			{"ckpt", required_argument, 0, 0},
+			{"init_epoch", required_argument, 0, 0},
 			{"dur_mu", required_argument, 0, 0},
 			{"dur_kappa", required_argument, 0, 0},
 			{"dur_r", required_argument, 0, 0},
+			{"floor", required_argument, 0, 0},
 			{0, 0, 0, 0}
 		};
 		int option_index = 0;
@@ -188,6 +203,7 @@ void dump(sentence& s) {
 
 int mcmc(io& f, vector<sentence>& corpus) {
 	phsmm lm(n, m, l, k);
+	lm.set_h(floor_h);
 	lm.set_k(K);
 	lm.set_duration_prior(dur_mu, dur_kappa, dur_r);
 	lm.slice(a, b);
@@ -293,6 +309,8 @@ int parse() {
 	phsmm lm(n, m, l, k);
 	try {
 		lm.load(model.c_str());
+		if (floor_set)
+			lm.set_h(floor_h);
 	} catch (const char *ex) {
 		throw ex;
 	}
@@ -311,10 +329,11 @@ int parse() {
 
 int init(io& f, vector<sentence>& corpus) {
 	npylm lm(n, m);
+	lm.set_h(floor_h);
 #ifdef _OPENMP
 	omp_set_num_threads(threads);
 #endif
-	for (int i = 0; i < NPYLM_EPOCH; ++i) {
+	for (int i = 0; i < init_epoch; ++i) {
 		int rd[corpus.size()] = {0};
 		rd::shuffle(rd, corpus.size());
 		int j = 0;
@@ -358,7 +377,7 @@ int init(io& f, vector<sentence>& corpus) {
 		   if (i)
 		   lm.poisson_correction(100);
 		   */
-		progress("init", i, (double)(i+1)/NPYLM_EPOCH);
+		progress("init", i, (double)(i+1)/init_epoch);
 	}
 	int rpad = 2*PBWIDTH;
 	printf("\r%*s", rpad,"");

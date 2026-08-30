@@ -24,6 +24,8 @@ static string train;
 static string test;
 static string model("npylm.model");
 static string dic("word.dic");
+static double floor_h = log(1e-4);
+static bool floor_set = false;
 
 void progress(int i, double pct) {
 	int val = (int) (pct * 100);
@@ -43,6 +45,7 @@ void usage(int argc, char **argv) {
 	cout << "-m, --letter_order=int(default 20)\n";
 	cout << "-e, --epoch=int(default 500)\n";
 	cout << "-t, --threads=int(default 4)\n";
+	cout << "--floor=double(default 1e-4)\n";
 	exit(1);
 }
 
@@ -65,6 +68,12 @@ int read_long_param(const char *opt, const char *arg) {
 		threads = atoi(arg);
 	} else if (check(opt, "dump")) {
 		dmp = atoi(arg);
+	} else if (check(opt, "floor")) {
+		double fl = atof(arg);
+		if (fl <= 0)
+			throw "invalid --floor";
+		floor_h = log(fl);
+		floor_set = true;
 	} else {
 		return 1;
 	}
@@ -89,6 +98,7 @@ int read_param(int argc, char **argv) {
 			{"epoch", required_argument, 0, 0},
 			{"threads", required_argument, 0, 0},
 			{"dump", required_argument, 0, 0},
+			{"floor", required_argument, 0, 0},
 			{0, 0, 0, 0}
 		};
 		int option_index = 0;
@@ -141,6 +151,7 @@ int mcmc() {
 	vector<sentence> corpus;
 	util::store_sentences(f, corpus);
 	npylm lm(n, m);
+	lm.set_h(floor_h);
 #ifdef _OPENMP
 	threads = min(omp_get_max_threads(), threads);
 	omp_set_num_threads(threads);
@@ -219,6 +230,8 @@ int parse() {
 	d->load(dic.c_str());
 	npylm lm(n, m);
 	lm.load(model.c_str());
+	if (floor_set)
+		lm.set_h(floor_h);
 #ifdef _OPENMP
 	omp_set_num_threads(threads);
 #pragma omp parallel for ordered schedule(dynamic)

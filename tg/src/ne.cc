@@ -12,7 +12,7 @@
 #define check(opt,arg) (strcmp(opt,arg) == 0)
 #define PBSTR "||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||"
 #define PBWIDTH 60
-#define NNPYLM_EPOCH 100
+#define NNPYLM_EPOCH 20
 
 using namespace std;
 using namespace npbnlp;
@@ -25,12 +25,16 @@ static int K = 50;
 static int threads = 4;
 static int epoch = 500;
 static int dmp = 0;
+static int ckpt = 0;
 static int tokenized = 0;
 static double a = 1;
 static double b = 5;
 static double dur_mu = 0.5;
 static double dur_kappa = 2.0;
 static double dur_r = 0.0;
+static int init_epoch = NNPYLM_EPOCH;
+static double floor_h = log(1e-4);
+static bool floor_set = false;
 static int max_chunk = 0;
 static string train;
 static string test;
@@ -56,9 +60,10 @@ void usage(int argc, char **argv) {
 	cout << "-n, --chunk_order=int(default 2)\n";
 	cout << "-m, --word_order=int(default 3)\n";
 	cout << "-l, --letter_order=int(default 20)\n";
-	cout << "-k, --class=int(default 500)\n";
+	cout << "-k, --class=int(default 50)\n";
 	cout << "-e, --epoch=int(default 500)\n";
 	cout << "-t, --threads=int(default 4)\n";
+	cout << "--ckpt=int(snapshot interval, default 0)\n";
 	cout << "--tokenized=bool(default 0)\n";
 	cout << "-a double(default 1), parameter of beta distribution for slice" << endl;
 	cout << "-b double(default 5), parameter of beta distribution for slice" << endl;
@@ -66,6 +71,8 @@ void usage(int argc, char **argv) {
 	cout << "--dur_kappa=double(default 2.0)\n";
 	cout << "--dur_r=double(default 0.0)\n";
 	cout << "--max_chunk=int(default 0)\n";
+	cout << "--init_epoch=int(nnpylm initialization epoch, default 20)\n";
+	cout << "--floor=double(default 1e-4)\n";
 	exit(1);
 }
 
@@ -97,6 +104,8 @@ int read_long_param(const char *opt, const char *arg) {
 		threads = atoi(arg);
 	} else if (check(opt, "dump")) {
 		dmp = atoi(arg);
+	} else if (check(opt, "ckpt")) {
+		ckpt = atoi(arg);
 	} else if (check(opt, "dur_mu")) {
 		dur_mu = atof(arg);
 	} else if (check(opt, "dur_kappa")) {
@@ -105,6 +114,14 @@ int read_long_param(const char *opt, const char *arg) {
 		dur_r = atof(arg);
 	} else if (check(opt, "max_chunk")) {
 		max_chunk = atoi(arg);
+	} else if (check(opt, "init_epoch")) {
+		init_epoch = atoi(arg);
+	} else if (check(opt, "floor")) {
+		double fl = atof(arg);
+		if (fl <= 0)
+			throw "invalid --floor";
+		floor_h = log(fl);
+		floor_set = true;
 	} else {
 		return 1;
 	}
@@ -133,11 +150,14 @@ int read_param(int argc, char **argv) {
 			{"epoch", required_argument, 0, 0},
 			{"threads", required_argument, 0, 0},
 			{"dump", required_argument, 0, 0},
+			{"ckpt", required_argument, 0, 0},
 			{"tokenized", no_argument, &tokenized, 1},
 			{"dur_mu", required_argument, 0, 0},
 			{"dur_kappa", required_argument, 0, 0},
 			{"dur_r", required_argument, 0, 0},
 			{"max_chunk", required_argument, 0, 0},
+			{"init_epoch", required_argument, 0, 0},
+			{"floor", required_argument, 0, 0},
 			{0, 0, 0, 0}
 		};
 		int option_index = 0;
@@ -234,6 +254,7 @@ int tokenize(io& f, vector<sentence>& c) {
 
 int init(nio& f, vector<nsentence>& corpus) {
 	nnpylm chunker(n, m, l);
+	chunker.set_h(floor_h);
 	chunker.set_duration_prior(dur_mu, dur_kappa, dur_r);
 	chunker.set_max_chunk(max_chunk);
 	if (corpus.size() < f.head.size()-1) {
@@ -242,7 +263,7 @@ int init(nio& f, vector<nsentence>& corpus) {
 #ifdef _OPENMP
 	omp_set_num_threads(threads);
 #endif
-	for (int i = 0; i < NNPYLM_EPOCH; ++i) {
+	for (int i = 0; i < init_epoch; ++i) {
 		int rd[corpus.size()] = {0};
 		rd::shuffle(rd, corpus.size());
 		int j = 0;
@@ -287,7 +308,7 @@ int init(nio& f, vector<nsentence>& corpus) {
 #ifdef _OPENMP
 #pragma omp ordered
 #endif
-			progress("init", i, (double)(i+1)/NNPYLM_EPOCH);
+			progress("init", i, (double)(i+1)/init_epoch);
 		}
 		chunker.estimate(20);
 		if (i)
@@ -300,6 +321,7 @@ int init(nio& f, vector<nsentence>& corpus) {
 
 int mcmc(nio& f, vector<nsentence>& corpus) {
 	nphsmm lm(n, m, l, k);
+	lm.set_h(floor_h);
 	lm.set_k(K);
 	lm.set_duration_prior(dur_mu, dur_kappa, dur_r);
 	lm.set_max_chunk(max_chunk);
@@ -365,6 +387,26 @@ int mcmc(nio& f, vector<nsentence>& corpus) {
 			for (auto s = corpus.begin(); s != corpus.end(); ++s)
 				dump(*s);
 		}
+		if (ckpt > 0 && (i+1)%ckpt == 0) {
+			try {
+				char epoch_suffix[16];
+				snprintf(epoch_suffix, sizeof(epoch_suffix), ".ep%03d", i+1);
+				string snapshot_model = model + epoch_suffix;
+				string snapshot_cdic = cdic + epoch_suffix;
+				string snapshot_model_tmp = snapshot_model + ".tmp";
+				string snapshot_cdic_tmp = snapshot_cdic + ".tmp";
+				lm.save(snapshot_model_tmp.c_str());
+				if (rename(snapshot_model_tmp.c_str(), snapshot_model.c_str()) != 0)
+					throw "failed to rename model snapshot";
+				shared_ptr<cid> d = cid::create();
+				d->save(snapshot_cdic_tmp.c_str());
+				if (rename(snapshot_cdic_tmp.c_str(), snapshot_cdic.c_str()) != 0)
+					throw "failed to rename dictionary snapshot";
+				cerr << "snapshot at epoch " << i+1 << ": " << snapshot_model << endl;
+			} catch (const char *ex) {
+				cerr << ex << endl;
+			}
+		}
 	}
 	cout << endl;
 	lm.save(model.c_str());
@@ -379,6 +421,8 @@ int parse(nio& f) {
 	nphsmm lm(n, m, l, k);
 	try {
 		lm.load(model.c_str());
+		if (floor_set)
+			lm.set_h(floor_h);
 	} catch (const char *ex) {
 		throw ex;
 	}

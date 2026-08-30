@@ -19,6 +19,7 @@
 
 #define A 1.
 #define B 1.
+#define DEFAULT_H log(1e-4)
 
 using namespace std;
 using namespace npbnlp;
@@ -28,6 +29,7 @@ static unordered_map<int, int> pfreq;
 static negative_binomial nb;
 
 phsmm::phsmm():_n(1),_m(10),_l(2),_k(20),_v(C),_K(K),_a(1),_b(1),_dur_mu(0.5),_dur_kappa(2.0),_dur_r(0.0),_pos(new hpyp(_l)),_word(new vector<shared_ptr<hpyp> >),_letter(new vector<shared_ptr<vpyp> >),_lprior(new vector<double>(chartype::n, 0)),_cprior(new vector<double>(chartype::n, 0)),_num(new vector<int>(chartype::n, 0)),_change(new vector<int>(chartype::n, 0)),_len(new vector<int>(chartype::n, 0)),_words(new vector<int>(chartype::n, 0)) {
+	_hl = DEFAULT_H;
 	//_pos->set_v(_K);
 	for (auto i = 0; i < _k+1; ++i) {
 		_word->push_back(shared_ptr<hpyp>(new hpyp(_n)));
@@ -44,6 +46,7 @@ phsmm::phsmm():_n(1),_m(10),_l(2),_k(20),_v(C),_K(K),_a(1),_b(1),_dur_mu(0.5),_d
 }
 
 phsmm::phsmm(int n, int m, int l, int k):_n(n),_m(m),_l(l),_k(k),_v(C),_K(K),_a(1),_b(1),_dur_mu(0.5),_dur_kappa(2.0),_dur_r(0.0),_pos(new hpyp(_l)),_word(new vector<shared_ptr<hpyp> >),_letter(new vector<shared_ptr<vpyp> >),_lprior(new vector<double>(chartype::n, 0)),_cprior(new vector<double>(chartype::n, 0)),_num(new vector<int>(chartype::n, 0)),_change(new vector<int>(chartype::n, 0)),_len(new vector<int>(chartype::n, 0)),_words(new vector<int>(chartype::n, 0)) {
+	_hl = DEFAULT_H;
 	//_pos->set_v(_K);
 	for (auto i = 0; i < _k+1; ++i) {
 		_word->push_back(shared_ptr<hpyp>(new hpyp(_n)));
@@ -60,6 +63,13 @@ phsmm::phsmm(int n, int m, int l, int k):_n(n),_m(m),_l(l),_k(k),_v(C),_K(K),_a(
 }
 
 phsmm::~phsmm() {
+}
+
+void phsmm::set_h(double h) {
+	_hl = h;
+	_pos->set_h(h);
+	for (auto i = 0; i < (int)_word->size(); ++i)
+		(*_word)[i]->set_h(h);
 }
 
 /* void phsmm::set(int v, int k) {
@@ -140,6 +150,8 @@ void phsmm::save(const char *file) {
 			throw "failed to save _dur_kappa in phsmm::save";
 		if (fwrite(&_dur_r, sizeof(double), 1, fp) != 1)
 			throw "failed to save _dur_r in phsmm::save";
+		if (fwrite(&_hl, sizeof(double), 1, fp) != 1)
+			throw "failed to save _hl in phsmm::save";
 	} catch (const char *ex) {
 		throw ex;
 	}
@@ -191,6 +203,9 @@ void phsmm::load(const char *file) {
 			_dur_kappa = dur_kappa;
 		if (fread(&dur_r, sizeof(double), 1, fp) == 1)
 			_dur_r = dur_r;
+		if (fread(&_hl, sizeof(double), 1, fp) != 1)
+			_hl = DEFAULT_H;
+		set_h(_hl);
 	} catch (const char *ex) {
 		throw ex;
 	}
@@ -925,9 +940,10 @@ void phsmm::_resize() {
 	if (_k+1 > _K)
 		return;
 	++_k;
-	_word->resize(_k+1, shared_ptr<hpyp>(new hpyp(_n)));
-	_letter->resize(_k+1, shared_ptr<vpyp>(new vpyp(_m)));
+	_word->push_back(shared_ptr<hpyp>(new hpyp(_n)));
+	_letter->push_back(shared_ptr<vpyp>(new vpyp(_m)));
 	(*_word)[_k]->set_base((*_letter)[_k].get());
+	(*_word)[_k]->set_h(_hl);
 }
 
 void phsmm::_shrink() {

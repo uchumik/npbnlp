@@ -4,8 +4,6 @@
 #include"convinience.h"
 #include<random>
 
-#define _H_ log(1e-4)
-
 using namespace std;
 using namespace npbnlp;
 
@@ -155,10 +153,10 @@ double vpyp::_lpb(word& w) const {
 				h = c;
 		}
 		lp += _base->lp(w[i], h);
-		if (lp < _H_)
+		if (lp < _hl)
 			break;
 	}
-	return max(_H_,lp);
+	return max(_hl,lp);
 	//return lp;
 }
 
@@ -178,10 +176,10 @@ double vpyp::_lpb(chunk& b) const {
 		}
 		//lp += _base->lp(b[i], h);
 		lp += _base->lp(b.wd(i), h);
-		if (lp < _H_)
+		if (lp < _hl)
 			break;
 	}
-	return max(_H_,lp);
+	return max(_hl,lp);
 	//return lp;
 }
 

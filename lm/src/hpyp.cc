@@ -20,24 +20,25 @@ using gamma_dist = gamma_distribution<>;
 #define POISSON_A 0.2
 #define POISSON_B 0.1
 #define MAXLEN 100
-#define _H_ log(1e-4)
+#define DEFAULT_H log(1e-4)
 
-hpyp::hpyp():_n(1),_a(1),_b(1),_base(NULL),_v(VOCAB),_h(new context),_discount(new vector<double>(_n, DISCOUNT)),_strength(new vector<double>(_n, STRENGTH)),_bc(nullptr),_cbc(nullptr),/*_poisson(nullptr),*/_lambda(nullptr),/*_w(nullptr),*/_f(0)/*_f(nullptr)*/,_length(nullptr)/*,_lambda(nullptr)*/  {
+hpyp::hpyp():_n(1),_a(1),_b(1),_hl(DEFAULT_H),_base(NULL),_v(VOCAB),_h(new context),_discount(new vector<double>(_n, DISCOUNT)),_strength(new vector<double>(_n, STRENGTH)),_bc(nullptr),_cbc(nullptr),/*_poisson(nullptr),*/_lambda(nullptr),/*_w(nullptr),*/_f(0)/*_f(nullptr)*/,_length(nullptr)/*,_lambda(nullptr)*/  {
 }
 
-hpyp::hpyp(int n, double a, double b):_n(n),_a(a),_b(b),_base(NULL),_v(VOCAB),_h(new context),_discount(new vector<double>(_n, DISCOUNT)),_strength(new vector<double>(_n, STRENGTH)),_bc(nullptr),_cbc(nullptr),/*_poisson(nullptr),*/_lambda(nullptr),/*_w(nullptr),*/_f(0)/*_f(nullptr)*/,_length(nullptr)/*,_lambda(nullptr)*/  {
+hpyp::hpyp(int n, double a, double b):_n(n),_a(a),_b(b),_hl(DEFAULT_H),_base(NULL),_v(VOCAB),_h(new context),_discount(new vector<double>(_n, DISCOUNT)),_strength(new vector<double>(_n, STRENGTH)),_bc(nullptr),_cbc(nullptr),/*_poisson(nullptr),*/_lambda(nullptr),/*_w(nullptr),*/_f(0)/*_f(nullptr)*/,_length(nullptr)/*,_lambda(nullptr)*/  {
 }
 
-hpyp::hpyp(const hpyp& lm):_n(lm._n),_a(lm._a),_b(lm._b),_v(lm._v),_h(lm._h),_discount(lm._discount),_strength(lm._strength),_bc(lm._bc),_cbc(lm._cbc),_lambda(lm._lambda),_f(lm._f),_length(lm._length) {
+hpyp::hpyp(const hpyp& lm):_n(lm._n),_a(lm._a),_b(lm._b),_hl(lm._hl),_v(lm._v),_h(lm._h),_discount(lm._discount),_strength(lm._strength),_bc(lm._bc),_cbc(lm._cbc),_lambda(lm._lambda),_f(lm._f),_length(lm._length) {
 }
 
-hpyp::hpyp(hpyp&& lm):_n(lm._n),_a(lm._a),_b(lm._b),_v(lm._v),_h(lm._h),_discount(lm._discount),_strength(lm._strength),_bc(lm._bc),_cbc(lm._cbc),_lambda(lm._lambda),_f(lm._f),_length(lm._length) {
+hpyp::hpyp(hpyp&& lm):_n(lm._n),_a(lm._a),_b(lm._b),_hl(lm._hl),_v(lm._v),_h(lm._h),_discount(lm._discount),_strength(lm._strength),_bc(lm._bc),_cbc(lm._cbc),_lambda(lm._lambda),_f(lm._f),_length(lm._length) {
 }
 
 hpyp& hpyp::operator=(const hpyp& lm) {
 	_n = lm._n;
 	_a = lm._a;
 	_b = lm._b;
+	_hl = lm._hl;
 	_v = lm._v;
 	_h = lm._h;
 	_bc = lm._bc;
@@ -55,6 +56,7 @@ hpyp& hpyp::operator=(const hpyp&& lm) noexcept {
 	_n = lm._n;
 	_a = lm._a;
 	_b = lm._b;
+	_hl = lm._hl;
 	_v = lm._v;
 	_h = lm._h;
 	_bc = lm._bc;
@@ -151,6 +153,12 @@ void hpyp::load(FILE *fp) {
 
 	}
 	_h->load(fp);
+}
+
+void hpyp::set_h(double h) {
+	_hl = h;
+	if (_base)
+		_base->set_h(h);
 }
 
 int hpyp::n() const {
@@ -257,6 +265,8 @@ context* hpyp::make(word& w, int i) {
 
 void hpyp::set_base(hpyp *b) {
 	_base = b;
+	if (_base)
+		_base->set_h(_hl);
 }
 
 void hpyp::set_v(int v) {
@@ -410,10 +420,10 @@ double hpyp::_lpb(chunk& b) const {
 		}
 		//lp += _base->lp(b[i], h);
 		lp += _base->lp(b.wd(i), h);
-		if (lp < _H_)
+		if (lp < _hl)
 			break;
 	}
-	return max(_H_,lp);
+	return max(_hl,lp);
 	//return lp;
 }
 
@@ -444,7 +454,7 @@ double hpyp::_lpb(word& w) const {
 				h = c;
 		}
 		lp += _base->lp(w[i], h);
-		if (lp < _H_)
+		if (lp < _hl)
 			break;
 	}
 	/*
@@ -453,7 +463,7 @@ double hpyp::_lpb(word& w) const {
 		lp += _correct(w);
 	}
 	*/
-	return max(_H_,lp);
+	return max(_hl,lp);
 	//return lp;
 }
 
@@ -504,8 +514,10 @@ void hpyp::_estimate_length(int n) {
 	for (auto i = 0; i < n; ++i) {
 		word w(k[i], 1, (int)k[i].size()-1);
 		if ((int)_length->size() <= w.len) {
-			_length->resize(w.len+1, 1.); // init by 1: add one smoothing
-			++_f;
+			// add-one smoothing: _f counts the pseudo count of every slot
+			int prev = _length->size();
+			_length->resize(w.len+1, 1.);
+			_f += (int)_length->size()-prev;
 		}
 		(*_length)[w.len] += 1.;
 		++_f;

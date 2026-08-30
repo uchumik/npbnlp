@@ -23,6 +23,7 @@ namespace npbnlp {
 			/* virtual void set(int v, int k); */
 			virtual void set_k(int k);
 			virtual void set_duration_prior(double mu, double kappa, double r);
+			virtual void set_h(double h);
 			virtual int n();
 			virtual int m();
 			virtual int l();
@@ -43,6 +44,7 @@ namespace npbnlp {
 			double _dur_mu;
 			double _dur_kappa;
 			double _dur_r;
+			double _hl;
 			std::shared_ptr<hpyp> _pos;
 			std::shared_ptr<std::vector<std::shared_ptr<hpyp> > > _word;
 			std::shared_ptr<std::vector<std::shared_ptr<vpyp> > > _letter;

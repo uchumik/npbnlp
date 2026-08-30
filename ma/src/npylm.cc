@@ -8,20 +8,28 @@
 #endif
 
 #define C 1
+#define DEFAULT_H log(1e-4)
 using namespace std;
 using namespace npbnlp;
 
 static unordered_map<int, int> freq;
 
 npylm::npylm():_n(2),_word(new hpyp(_n)),_letter(new vpyp(10)) {
+	_hl = DEFAULT_H;
 	_word->set_base(_letter.get());
 }
 
 npylm::npylm(int n, int m): _n(n),_word(new hpyp(n)),_letter(new vpyp(m)) {
+	_hl = DEFAULT_H;
 	_word->set_base(_letter.get());
 }
 
 npylm::~npylm() {
+}
+
+void npylm::set_h(double h) {
+	_hl = h;
+	_word->set_h(h);
 }
 
 
@@ -83,6 +91,8 @@ void npylm::save(const char *file) {
 	try {
 		_word->save(fp);
 		_letter->save(fp);
+		if (fwrite(&_hl, sizeof(double), 1, fp) != 1)
+			throw "failed to save _hl in npylm::save";
 	} catch (const char *ex) {
 		throw ex;
 	}
@@ -97,6 +107,9 @@ void npylm::load(const char *file) {
 		_word->load(fp);
 		_letter->load(fp);
 		_n = _word->n();
+		if (fread(&_hl, sizeof(double), 1, fp) != 1)
+			_hl = DEFAULT_H;
+		set_h(_hl);
 	} catch (const char *ex) {
 		throw ex;
 	}
