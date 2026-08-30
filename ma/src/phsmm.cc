@@ -14,7 +14,7 @@
 #endif
 
 #define C 1
-#define K 1000
+#define K 300
 #define ZERO 1e-36
 
 #define A 1.
@@ -39,10 +39,10 @@ phsmm::phsmm():_n(1),_m(10),_l(2),_k(20),_v(C),_K(K),_a(1),_b(1),_dur_mu(0.5),_d
 	beta_distribution be;
 	// duration prior
 	for (auto& p : *_lprior)
-		p = 1.-be(A, B);
+		p = be(A, B);
 	// type change prior
 	for (auto& p : *_cprior)
-		p = 1.-be(A, B);
+		p = be(A, B);
 }
 
 phsmm::phsmm(int n, int m, int l, int k):_n(n),_m(m),_l(l),_k(k),_v(C),_K(K),_a(1),_b(1),_dur_mu(0.5),_dur_kappa(2.0),_dur_r(0.0),_pos(new hpyp(_l)),_word(new vector<shared_ptr<hpyp> >),_letter(new vector<shared_ptr<vpyp> >),_lprior(new vector<double>(chartype::n, 0)),_cprior(new vector<double>(chartype::n, 0)),_num(new vector<int>(chartype::n, 0)),_change(new vector<int>(chartype::n, 0)),_len(new vector<int>(chartype::n, 0)),_words(new vector<int>(chartype::n, 0)) {
@@ -56,10 +56,10 @@ phsmm::phsmm(int n, int m, int l, int k):_n(n),_m(m),_l(l),_k(k),_v(C),_K(K),_a(
 	beta_distribution be;
 	// duration prior
 	for (auto& p : *_lprior)
-		p = 1.-be(A, B);
+		p = be(A, B);
 	// type change prior
 	for (auto& p : *_cprior)
-		p = 1.-be(A, B);
+		p = be(A, B);
 }
 
 phsmm::~phsmm() {

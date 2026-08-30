@@ -12,7 +12,7 @@
 #endif
 
 #define C 1
-#define K 1000
+#define K 300
 #define A 1.
 #define B 1.
 #define CHUNK_CDF_TH 0.999
