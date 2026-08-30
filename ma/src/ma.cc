@@ -21,13 +21,20 @@ static int n = 1;
 static int m = 20;
 static int l = 2;
 static int k = 10;
-static int K = 50; // base measure for transition
+static int K = 50; // max pos size
 static int threads = 4;
 static int pre_epoch = 20;
 static int epoch = 500;
 static int dmp = 0;
+static int init_epoch = NPYLM_EPOCH;
+static int ckpt = 0;
 static double a = 1;
 static double b = 5;
+static double dur_mu = 0.5;
+static double dur_kappa = 2.0;
+static double dur_r = 0.0;
+static double floor_h = log(1e-4);
+static bool floor_set = false;
 static string pretrain;
 static string train;
 static string test;
@@ -56,10 +63,16 @@ void usage(int argc, char **argv) {
 	cout << "-l, --pos_order=int(default 2)\n";
 	cout << "-k, --pos=int(default 50)\n";
 	cout << "-e, --epoch=int(default 500)\n";
+	cout << "--ckpt=int(snapshot interval, default 0)\n";
+	cout << "--init_epoch=int(npylm initialization epoch, default 20)\n";
 	cout << "-t, --threads=int(default 4)\n";
 	cout << "-a double(default 1), parameter of beta distribution for slice" << endl;
 	cout << "-b double(default 5), parameter of beta distribution for slice" << endl;
-	cout << "--pretrain =file(use as pretraining dataset in training\n";
+	cout << "--dur_mu=double(default 0.5)\n";
+	cout << "--dur_kappa=double(default 2.0)\n";
+	cout << "--dur_r=double(default 0.0)\n";
+	cout << "--floor=double(default 1e-4)\n";
+	cout << "--pretrain=file(use as pretraining dataset in training\n";
 	exit(1);
 }
 
@@ -89,6 +102,22 @@ int read_long_param(const char *opt, const char *arg) {
 		threads = atoi(arg);
 	} else if (check(opt, "dump")) {
 		dmp = atoi(arg);
+	} else if (check(opt, "init_epoch")) {
+		init_epoch = atoi(arg);
+	} else if (check(opt, "ckpt")) {
+		ckpt = atoi(arg);
+	} else if (check(opt, "dur_mu")) {
+		dur_mu = atof(arg);
+	} else if (check(opt, "dur_kappa")) {
+		dur_kappa = atof(arg);
+	} else if (check(opt, "dur_r")) {
+		dur_r = atof(arg);
+	} else if (check(opt, "floor")) {
+		double fl = atof(arg);
+		if (fl <= 0)
+			throw "invalid --floor";
+		floor_h = log(fl);
+		floor_set = true;
 	} else {
 		return 1;
 	}
@@ -116,6 +145,12 @@ int read_param(int argc, char **argv) {
 			{"epoch", required_argument, 0, 0},
 			{"threads", required_argument, 0, 0},
 			{"dump", required_argument, 0, 0},
+			{"ckpt", required_argument, 0, 0},
+			{"init_epoch", required_argument, 0, 0},
+			{"dur_mu", required_argument, 0, 0},
+			{"dur_kappa", required_argument, 0, 0},
+			{"dur_r", required_argument, 0, 0},
+			{"floor", required_argument, 0, 0},
 			{0, 0, 0, 0}
 		};
 		int option_index = 0;
@@ -198,13 +233,9 @@ int phsmm_pretrain(phsmm& lm, vector<sentence>& corpus) {
 
 int mcmc(io& f, vector<sentence>& corpus, vector<sentence>& labels) {
 	phsmm lm(n, m, l, k);
-	if (!pretrain.empty()) {
-		if (K < pos_id) {
-			K = pos_id;
-		}
-	}
+	lm.set_h(floor_h);
 	lm.set_k(K);
-	phsmm_pretrain(lm, labels);
+	lm.set_duration_prior(dur_mu, dur_kappa, dur_r);
 	lm.slice(a, b);
 #ifdef _OPENMP
 	threads = min(omp_get_max_threads(), threads);
@@ -237,7 +268,7 @@ int mcmc(io& f, vector<sentence>& corpus, vector<sentence>& labels) {
 				auto t = omp_get_thread_num();
 				if (j+t < (int)corpus.size()) {
 					try {
-						sentence s = lm.sample(f, rd[j+t]);
+						sentence s = lm.sample(f, rd[j+t], &corpus[rd[j+t]]);
 						corpus[rd[j+t]] = s;
 					} catch (const char *ex) {
 						cerr << ex << endl;
@@ -248,7 +279,7 @@ int mcmc(io& f, vector<sentence>& corpus, vector<sentence>& labels) {
 			for (auto t = 0; t < threads; ++t) {
 				if (j+t < (int)corpus.size()) {
 					try {
-						sentence s = lm.sample(f, rd[j+t]);
+						sentence s = lm.sample(f, rd[j+t], &corpus[rd[j+t]]);
 						corpus[rd[j+t]] = s;
 					} catch (const char *ex) {
 						cerr << ex << endl;
@@ -276,6 +307,26 @@ int mcmc(io& f, vector<sentence>& corpus, vector<sentence>& labels) {
 			for (auto s = corpus.begin(); s != corpus.end(); ++s)
 				dump(*s);
 		}
+		if (ckpt > 0 && (i+1)%ckpt == 0) {
+			try {
+				char epoch_suffix[16];
+				snprintf(epoch_suffix, sizeof(epoch_suffix), ".ep%03d", i+1);
+				string snapshot_model = model + epoch_suffix;
+				string snapshot_dic = dic + epoch_suffix;
+				string snapshot_model_tmp = snapshot_model + ".tmp";
+				string snapshot_dic_tmp = snapshot_dic + ".tmp";
+				lm.save(snapshot_model_tmp.c_str());
+				if (rename(snapshot_model_tmp.c_str(), snapshot_model.c_str()) != 0)
+					throw "failed to rename model snapshot";
+				shared_ptr<wid> d = wid::create();
+				d->save(snapshot_dic_tmp.c_str());
+				if (rename(snapshot_dic_tmp.c_str(), snapshot_dic.c_str()) != 0)
+					throw "failed to rename dictionary snapshot";
+				cerr << "snapshot at epoch " << i+1 << ": " << snapshot_model << endl;
+			} catch (const char *ex) {
+				cerr << ex << endl;
+			}
+		}
 	}
 	cout << endl;
 	lm.save(model.c_str());
@@ -291,6 +342,8 @@ int parse() {
 	phsmm lm(n, m, l, k);
 	try {
 		lm.load(model.c_str());
+		if (floor_set)
+			lm.set_h(floor_h);
 	} catch (const char *ex) {
 		throw ex;
 	}
@@ -328,14 +381,13 @@ int npy_pretrain(npylm& lm, vector<sentence>& corpus) {
 
 int init(io& f, vector<sentence>& corpus, vector<sentence>& labels) {
 	npylm lm(n, m);
-	npy_pretrain(lm, labels);
+	lm.set_h(floor_h);
 #ifdef _OPENMP
 	omp_set_num_threads(threads);
 #endif
-	for (int i = 0; i < NPYLM_EPOCH; ++i) {
-		vector<int> rd(corpus.size(), 0);
-		//int rd[corpus.size()] = {0};
-		rd::shuffle(rd.data(), corpus.size());
+	for (int i = 0; i < init_epoch; ++i) {
+		int rd[corpus.size()] = {0};
+		rd::shuffle(rd, corpus.size());
 		int j = 0;
 		while (j < (int)corpus.size()) {
 			if (i > 0) {
@@ -374,9 +426,11 @@ int init(io& f, vector<sentence>& corpus, vector<sentence>& labels) {
 
 		}
 		lm.estimate(20);
-		if (i)
-			lm.poisson_correction(1000);
-		progress("init", i, (double)(i+1)/NPYLM_EPOCH);
+		/*
+		   if (i)
+		   lm.poisson_correction(100);
+		   */
+		progress("init", i, (double)(i+1)/init_epoch);
 	}
 	int rpad = 2*PBWIDTH;
 	printf("\r%*s", rpad,"");

@@ -19,6 +19,9 @@ namespace npbnlp {
 			virtual void add(nsentence& s);
 			virtual void remove(nsentence& s);
 			virtual void estimate(int iter);
+			virtual void set_duration_prior(double mu, double kappa, double r);
+			virtual void set_max_chunk(int n);
+			virtual void set_h(double h);
 			virtual void poisson_correction(int n = 100);
 			/* virtual void set(int v); */
 			virtual int n();
@@ -28,12 +31,18 @@ namespace npbnlp {
 			virtual void load(const char *file);
 		protected:
 			int _n;
+			double _dur_mu;
+			double _dur_kappa;
+			double _dur_r;
+			double _hl;
+			int _max_chunk;
 			std::shared_ptr<hpyp> _chunk;
 			std::shared_ptr<hpyp> _word;
 			std::shared_ptr<vpyp> _letter;
 			std::shared_ptr<std::vector<int> > _num;
 			std::shared_ptr<std::vector<int> > _change;
 			std::shared_ptr<std::vector<int> > _len;
+			std::shared_ptr<std::vector<int> > _words;
 			std::shared_ptr<std::vector<double> > _lprior;
 			std::shared_ptr<std::vector<double> > _cprior;
 			std::shared_ptr<std::vector<int> > _chsize;
@@ -41,6 +50,7 @@ namespace npbnlp {
 			void _backward(clattice2& l, int i, const context *c, chunk& ch, double& lp, vt& b, int n, bool unk);
 			void _ch_draw(std::vector<int>& c);
 			void _type_prior(clattice2& l);
+			void _update_chsize();
 			std::mutex _mutex;
 		private:
 
@@ -48,3 +58,4 @@ namespace npbnlp {
 }
 
 #endif
+

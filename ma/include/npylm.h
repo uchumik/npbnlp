@@ -23,20 +23,19 @@ namespace npbnlp {
 			virtual void remove(sentence& s);
 			virtual void estimate(int iter);
 			virtual void poisson_correction(int n = 3000);
+			virtual void set_h(double h);
 			virtual void save(const char *file);
 			virtual void load(const char *file);
 		protected:
 			int _n;
+			double _hl;
 			std::shared_ptr<hpyp> _word;
 			std::shared_ptr<vpyp> _letter;	
-			//double _prior;
-			//int _change;
-			//int _len;
-			virtual void _forward(lattice& l, int i, const context *c, /*double& prior,*/ word& w, word& p, vt& a, vt& b, int n, bool unk);
+			virtual void _forward(lattice& l, int i, const context *c, word& w, word& p, vt& a, vt& b, int n, bool unk);
 			virtual void _backward(lattice& l, int i, const context *c, word& w, double& lp, vt& b, int n, bool unk);
-			//virtual void _type_prior(lattice& l);
 			std::mutex _mutex;
 	};
 }
 
 #endif
+
