@@ -7,8 +7,6 @@
 #include"generator.h"
 #include"negative_binomial.h"
 #include<random>
-#include<cmath>
-#include<limits>
 #ifdef _OPENMP
 #include<omp.h>
 #endif
@@ -19,7 +17,6 @@
 
 #define A 1.
 #define B 1.
-#define DEFAULT_H log(1e-4)
 
 using namespace std;
 using namespace npbnlp;
@@ -28,9 +25,7 @@ static unordered_map<int, int> wfreq;
 static unordered_map<int, int> pfreq;
 static negative_binomial nb;
 
-phsmm::phsmm():_n(1),_m(10),_l(2),_k(20),_v(C),_K(K),_a(1),_b(1),_dur_mu(0.5),_dur_kappa(2.0),_dur_r(0.0),_pos(new hpyp(_l)),_word(new vector<shared_ptr<hpyp> >),_letter(new vector<shared_ptr<vpyp> >),_lprior(new vector<double>(chartype::n, 0)),_cprior(new vector<double>(chartype::n, 0)),_num(new vector<int>(chartype::n, 0)),_change(new vector<int>(chartype::n, 0)),_len(new vector<int>(chartype::n, 0)),_words(new vector<int>(chartype::n, 0)) {
-	_hl = DEFAULT_H;
-	//_pos->set_v(_K);
+phsmm::phsmm():_n(1),_m(10),_l(2),_k(20),_v(C),_K(K),_a(1),_b(1),_pos(new hpyp(_l)),_word(new vector<shared_ptr<hpyp> >),_letter(new vector<shared_ptr<vpyp> >),_lprior(new vector<double>(chartype::n, 0)),_cprior(new vector<double>(chartype::n, 0)),_num(new vector<int>(chartype::n, 0)),_change(new vector<int>(chartype::n, 0)),_len(new vector<int>(chartype::n, 0)) {
 	for (auto i = 0; i < _k+1; ++i) {
 		_word->push_back(shared_ptr<hpyp>(new hpyp(_n)));
 		_letter->push_back(shared_ptr<vpyp>(new vpyp(_m)));
@@ -44,9 +39,7 @@ phsmm::phsmm():_n(1),_m(10),_l(2),_k(20),_v(C),_K(K),_a(1),_b(1),_dur_mu(0.5),_d
 		p = 1.-be(A, B);
 }
 
-phsmm::phsmm(int n, int m, int l, int k):_n(n),_m(m),_l(l),_k(k),_v(C),_K(K),_a(1),_b(1),_dur_mu(0.5),_dur_kappa(2.0),_dur_r(0.0),_pos(new hpyp(_l)),_word(new vector<shared_ptr<hpyp> >),_letter(new vector<shared_ptr<vpyp> >),_lprior(new vector<double>(chartype::n, 0)),_cprior(new vector<double>(chartype::n, 0)),_num(new vector<int>(chartype::n, 0)),_change(new vector<int>(chartype::n, 0)),_len(new vector<int>(chartype::n, 0)),_words(new vector<int>(chartype::n, 0)) {
-	_hl = DEFAULT_H;
-	//_pos->set_v(_K);
+phsmm::phsmm(int n, int m, int l, int k):_n(n),_m(m),_l(l),_k(k),_v(C),_K(K),_a(1),_b(1),_pos(new hpyp(_l)),_word(new vector<shared_ptr<hpyp> >),_letter(new vector<shared_ptr<vpyp> >),_lprior(new vector<double>(chartype::n,0)),_cprior(new vector<double>(chartype::n, 0)),_num(new vector<int>(chartype::n,0)),_change(new vector<int>(chartype::n, 0)),_len(new vector<int>(chartype::n, 0)) {
 	for (auto i = 0; i < _k+1; ++i) {
 		_word->push_back(shared_ptr<hpyp>(new hpyp(_n)));
 		_letter->push_back(shared_ptr<vpyp>(new vpyp(_m)));
@@ -63,34 +56,20 @@ phsmm::phsmm(int n, int m, int l, int k):_n(n),_m(m),_l(l),_k(k),_v(C),_K(K),_a(
 phsmm::~phsmm() {
 }
 
-void phsmm::set_h(double h) {
-	_hl = h;
-	_pos->set_h(h);
-	for (auto i = 0; i < (int)_word->size(); ++i)
-		(*_word)[i]->set_h(h);
+void phsmm::set_k(int k) {
+	if (k > 0)
+		_K = k;
 }
 
-/* void phsmm::set(int v, int k) {
+/*
+void phsmm::set(int v, int k) {
 	_v = v;
 	_K = k;
 	_k = min(_k, _K);
 	for (auto it = _letter->begin(); it != _letter->end(); ++it) {
 		(*it)->set_v(_v);
 	}
-	//_pos->set_v(k);
-} */
-
-void phsmm::set_k(int k) {
-	if (k <= 0)
-		return;
-	_K = k;
-	_k = min(_k, _K);
-}
-
-void phsmm::set_duration_prior(double mu, double kappa, double r) {
-	_dur_mu = mu;
-	_dur_kappa = kappa;
-	_dur_r = r;
+	_pos->set_v(k);
 }
 */
 
@@ -143,14 +122,6 @@ void phsmm::save(const char *file) {
 			throw "failed to save duration prior in phsmm::save";
 		if (fwrite(_cprior->data(), sizeof(double), n, fp) != n)
 			throw "failed to save type change prior in phsmm::save";
-		if (fwrite(&_dur_mu, sizeof(double), 1, fp) != 1)
-			throw "failed to save _dur_mu in phsmm::save";
-		if (fwrite(&_dur_kappa, sizeof(double), 1, fp) != 1)
-			throw "failed to save _dur_kappa in phsmm::save";
-		if (fwrite(&_dur_r, sizeof(double), 1, fp) != 1)
-			throw "failed to save _dur_r in phsmm::save";
-		if (fwrite(&_hl, sizeof(double), 1, fp) != 1)
-			throw "failed to save _hl in phsmm::save";
 	} catch (const char *ex) {
 		throw ex;
 	}
@@ -193,18 +164,6 @@ void phsmm::load(const char *file) {
 			throw "failed to read duration prior in phsmm::load";
 		if (fread(_cprior->data(), sizeof(double), n, fp) != n)
 			throw "failed to read type change prior in phsmm::load";
-		double dur_mu = 0.5;
-		double dur_kappa = 2.0;
-		double dur_r = 0.0;
-		if (fread(&dur_mu, sizeof(double), 1, fp) == 1)
-			_dur_mu = dur_mu;
-		if (fread(&dur_kappa, sizeof(double), 1, fp) == 1)
-			_dur_kappa = dur_kappa;
-		if (fread(&dur_r, sizeof(double), 1, fp) == 1)
-			_dur_r = dur_r;
-		if (fread(&_hl, sizeof(double), 1, fp) != 1)
-			_hl = DEFAULT_H;
-		set_h(_hl);
 	} catch (const char *ex) {
 		throw ex;
 	}
@@ -289,7 +248,6 @@ void phsmm::init(sentence& s) {
 		_pos->add(pos, p);
 		pfreq[pos]++;
 		type wt = wordtype::get(x);
-		++(*_words)[wt];
 		type t = chartype::get(x[0]);
 		for (int j = 1; j < x.len; ++j) {
 			type u = chartype::get(x[j]);
@@ -338,14 +296,11 @@ void phsmm::add(sentence& s) {
 			p = p->make(x.pos);
 		}
 		_pos->add(w.pos, p);
-		if (w.pos == _k)
-			_resize();
 		if (!w.id) // skip bos/eos
 			continue;
 		type wt = wordtype::get(w);
-		++(*_words)[wt];
 		type t = chartype::get(w[0]);
-		for (int j = 1; j < w.len; ++j) {
+		for (auto j = 1; j < w.len; ++j) {
 			type u = chartype::get(w[j]);
 			if (t != u)
 				++(*_change)[wt];
@@ -381,9 +336,8 @@ void phsmm::remove(sentence& s) {
 		if (!w.id) // skip bos/eos
 			continue;
 		type wt = wordtype::get(w);
-		--(*_words)[wt];
 		type t = chartype::get(w[0]);
-		for (int j = 1; j < w.len; ++j) {
+		for (auto j = 1; j < w.len; ++j) {
 			type u = chartype::get(w[j]);
 			if (t != u)
 				--(*_change)[wt];
@@ -404,20 +358,10 @@ void phsmm::estimate(int iter) {
 		(*_letter)[i]->estimate(iter);
 	}
 	_pos->estimate(iter);
-	// type change prior and duration prior
 	beta_distribution be;
 	for (auto t = 0; t < chartype::n; ++t) {
-		// Each word contributes one termination and len-1 continuations.
-		double kappa = _dur_kappa;
-		if (_dur_r > 0 && (*_words)[t] > 0)
-			kappa = _dur_r * (*_words)[t];
-		(*_lprior)[t] = be(kappa*_dur_mu+(*_words)[t], kappa*(1.-_dur_mu)+(*_num)[t]);
-		// _type_prior scores a word as density(p, len-change, change), so the
-		// successes the likelihood counts sum to _len-_change, not _num-_change.
-		// The len-1 adjacent pairs would give _num-_change, but density() returns
-		// 0 for x <= 0 and a length-1 word has no pair, so the call carries one
-		// extra success and the posterior has to match it.
-		(*_cprior)[t] = be(A+(*_len)[t]-(*_change)[t], B+(*_change)[t]);
+		(*_lprior)[t] = 1.-be(A+(*_num)[t], B+(*_len)[t]);
+		(*_cprior)[t] = 1.-be(A+(*_change)[t], B+(*_len)[t]);
 	}
 }
 
@@ -428,8 +372,6 @@ void phsmm::poisson_correction(int n) {
 }
 
 sentence phsmm::parse(io& f, int i) {
-	return _minfer(f, i, true, NULL);
-#if 0
 	lattice l(f, i);
 	vt dp;
 	_slice(l);
@@ -525,7 +467,6 @@ sentence phsmm::parse(io& f, int i) {
 	reverse(s.w.begin(), s.w.end());
 	s.n.resize(s.w.size(), 0);
 	return s;
-#endif
 }
 
 sentence phsmm::sample(io& f, int i) {
@@ -685,27 +626,15 @@ void phsmm::_backward(lattice& l, int i, const context *c, const context *t, wor
 	}
 }
 
-void phsmm::_slice(lattice& l, sentence *cur) {
+void phsmm::_slice(lattice& l) {
 	beta_distribution be;
-	vector<vector<int> > anchor(l.w.size());
-	for (auto t = 0; t < (int)l.w.size(); ++t)
-		anchor[t].resize(l.size(t), 0);
-	// During Gibbs sampling, use the removed sentence as the slice anchor.  Its
-	// cells therefore stay in the permitted lattice; parse has no such state.
-	if (cur) {
-		int t = -1;
-		for (auto w = cur->w.begin(); w != cur->w.end(); ++w) {
-			t += w->len;
-			if (t >= 0 && t < (int)l.w.size() && w->len <= l.size(t))
-				anchor[t][w->len-1] = w->pos;
-		}
-	}
+	shared_ptr<generator> g = generator::create();
 	for (auto t = 0; t < (int)l.w.size(); ++t) {
 		for (auto w = l.w[t].begin(); w != l.w[t].end(); ++w) {
 			double z = 0; // p(c_{t-j+1}^t)
 			vector<double> table;
 			for (auto k = 1; k < _k+1; ++k) {
-				double lp = (*_word)[k]->lp(w, (*_word)[k]->h())+_pos->lp(k, _pos->h());
+				double lp = (*_word)[k]->lp(*w, (*_word)[k]->h())+_pos->lp(k, _pos->h());
 				z = math::lse(z, lp, (z==0));
 				table.push_back(lp);
 			}
@@ -723,10 +652,8 @@ void phsmm::_slice(lattice& l, sentence *cur) {
 			double mu = log(be(_a, _b))+table[id];
 			for (auto i = 0; i < (int)table.size(); ++i) {
 				if (table[i] >= mu)
-					l.k[t][j].push_back(i+1);
+					l.k[t][w->len-1].push_back(i+1);
 			}
-			if (anchor[t][j] && find(l.k[t][j].begin(), l.k[t][j].end(), anchor[t][j]) == l.k[t][j].end())
-				throw "slice removed the current phsmm state";
 
 		}
 		/*
@@ -747,10 +674,9 @@ void phsmm::_resize() {
 	if (_k+1 > _K)
 		return;
 	++_k;
-	_word->push_back(shared_ptr<hpyp>(new hpyp(_n)));
-	_letter->push_back(shared_ptr<vpyp>(new vpyp(_m)));
+	_word->resize(_k+1, shared_ptr<hpyp>(new hpyp(_n)));
+	_letter->resize(_k+1, shared_ptr<vpyp>(new vpyp(_m)));
 	(*_word)[_k]->set_base((*_letter)[_k].get());
-	(*_word)[_k]->set_h(_hl);
 }
 
 void phsmm::_shrink() {

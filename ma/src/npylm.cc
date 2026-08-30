@@ -9,37 +9,41 @@
 #endif
 
 #define C 1
-#define DEFAULT_H log(1e-4)
+// _v is learned from the data, so no vocabulary seed is applied.
 using namespace std;
 using namespace npbnlp;
 
 static unordered_map<int, int> freq;
 static negative_binomial nb;
 
-npylm::npylm():_n(2),_word(new hpyp(_n)),_letter(new vpyp(10)) {
-	_hl = DEFAULT_H;
+npylm::npylm():_n(2),_word(new hpyp(_n)),_letter(new vpyp(10))/*, _prior(0), _change(1), _len(1)*/ {
 	_word->set_base(_letter.get());
+	// type change prior
+	/*
+	beta_distribution be;
+	_prior = 1.-be(_change, _len);
+	*/
 }
 
-npylm::npylm(int n, int m): _n(n),_word(new hpyp(n)),_letter(new vpyp(m)) {
-	_hl = DEFAULT_H;
+npylm::npylm(int n, int m): _n(n),_word(new hpyp(n)),_letter(new vpyp(m))/*, _prior(0), _change(1), _len(1)*/ {
 	_word->set_base(_letter.get());
+	// type change prior
+	/*
+	beta_distribution be;
+	_prior = 1.-be(_change, _len);
+	*/
 }
 
 npylm::~npylm() {
 }
 
-void npylm::set_h(double h) {
-	_hl = h;
-	_word->set_h(h);
+/*
+void npylm::set(int v) {
+	if (v > 0)
+		_letter->set_v(v);
 }
 */
 
-
-//void npylm::set(int v) {
-//	if (v > 0)
-//		_letter->set_v(v);
-//}
 int npylm::n() {
 	return _n;
 }
@@ -119,8 +123,10 @@ void npylm::save(const char *file) {
 	try {
 		_word->save(fp);
 		_letter->save(fp);
-		if (fwrite(&_hl, sizeof(double), 1, fp) != 1)
-			throw "failed to save _hl in npylm::save";
+		/*
+		if (fwrite(&_prior, sizeof(double), 1, fp) != 1)
+			throw "failed to save type change prior in npylm::save";
+			*/
 	} catch (const char *ex) {
 		throw ex;
 	}
@@ -135,9 +141,10 @@ void npylm::load(const char *file) {
 		_word->load(fp);
 		_letter->load(fp);
 		_n = _word->n();
-		if (fread(&_hl, sizeof(double), 1, fp) != 1)
-			_hl = DEFAULT_H;
-		set_h(_hl);
+		/*
+		if (fread(&_prior, sizeof(double), 1, fp) != 1)
+			throw "failed to read type change prior in npylm::load";
+			*/
 	} catch (const char *ex) {
 		throw ex;
 	}

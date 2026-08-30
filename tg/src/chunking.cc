@@ -23,13 +23,8 @@ static int threads = 4;
 static int epoch = 100;
 static int pre_epoch = 20;
 static int dmp = 0;
-static int tokenized = 0;
-static double dur_mu = 0.5;
-static double dur_kappa = 2.0;
-static double dur_r = 0.0;
-static int max_chunk = 0;
-static double floor_h = log(1e-4);
-static bool floor_set = false;
+//static int tokenized = 0;
+static string pretrain;
 static string train;
 static string test;
 static string tokenizer("phsmm.model");
@@ -61,12 +56,8 @@ void usage(int argc, char **argv) {
 	cout << "-l, --letter_order=int(default 20)\n";
 	cout << "-e, --epoch=int(default 500)\n";
 	cout << "-t, --threads=int(default 4)\n";
-	cout << "--tokenized=bool(default 0)\n";
-	cout << "--dur_mu=double(default 0.5)\n";
-	cout << "--dur_kappa=double(default 2.0)\n";
-	cout << "--dur_r=double(default 0.0)\n";
-	cout << "--max_chunk=int(default 0)\n";
-	cout << "--floor=double(default 1e-4)\n";
+	cout << "--pretrain =file(use as pretraining dataset in training\n";
+	//cout << "--tokenized=bool(default 0)\n";
 	exit(1);
 }
 
@@ -98,20 +89,6 @@ int read_long_param(const char *opt, const char *arg) {
 		dmp = atoi(arg);
 	} else if (check(opt, "tokenizer")) {
 		tokenizer = arg;
-	} else if (check(opt, "dur_mu")) {
-		dur_mu = atof(arg);
-	} else if (check(opt, "dur_kappa")) {
-		dur_kappa = atof(arg);
-	} else if (check(opt, "dur_r")) {
-		dur_r = atof(arg);
-	} else if (check(opt, "max_chunk")) {
-		max_chunk = atoi(arg);
-	} else if (check(opt, "floor")) {
-		double fl = atof(arg);
-		if (fl <= 0)
-			throw "invalid --floor";
-		floor_h = log(fl);
-		floor_set = true;
 	} else {
 		return 1;
 	}
@@ -140,12 +117,7 @@ int read_param(int argc, char **argv) {
 			{"threads", required_argument, 0,0},
 			{"dump", required_argument, 0,0},
 			{"tokenizer", required_argument, 0,0},
-			{"tokenized", no_argument, &tokenized, 1},
-			{"dur_mu", required_argument, 0, 0},
-			{"dur_kappa", required_argument, 0, 0},
-			{"dur_r", required_argument, 0, 0},
-			{"max_chunk", required_argument, 0, 0},
-			{"floor", required_argument, 0, 0},
+			//{"tokenized", no_argument, &tokenized, 1},
 			{0, 0, 0, 0}
 		};
 		int option_index = 0;
@@ -290,9 +262,8 @@ int mcmc(vector<nsentence>& supervised) {
 	}
 	*/
 	nnpylm chunker(n, m, l);
-	chunker.set_h(floor_h);
-	chunker.set_duration_prior(dur_mu, dur_kappa, dur_r);
-	chunker.set_max_chunk(max_chunk);
+	if (!pretrain.empty())
+		nnpy_pretrain(chunker, supervised);
 #ifdef _OPENMP
 	omp_set_num_threads(threads);
 #endif
@@ -378,8 +349,6 @@ int parse() {
 	   */
 	nnpylm chunker;//(n, lm.n(), lm.m());
 	chunker.load(model.c_str());
-	if (floor_set)
-		chunker.set_h(floor_h);
 #ifdef _OPENMP
 	omp_set_num_threads(threads);
 #pragma omp parallel for ordered schedule(dynamic)

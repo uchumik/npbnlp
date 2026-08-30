@@ -23,12 +23,10 @@ namespace npbnlp {
 			virtual void remove(sentence& s);
 			virtual void estimate(int iter);
 			virtual void poisson_correction(int n = 3000);
-			virtual void set_h(double h);
 			virtual void save(const char *file);
 			virtual void load(const char *file);
 		protected:
 			int _n;
-			double _hl;
 			std::shared_ptr<hpyp> _word;
 			std::shared_ptr<vpyp> _letter;	
 			//double _prior;
