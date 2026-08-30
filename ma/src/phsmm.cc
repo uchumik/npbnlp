@@ -15,7 +15,7 @@
 
 #define C 1
 #define K 300
-#define ZERO 1e-36
+#define ZERO 1e-16
 
 #define A 1.
 #define B 1.
@@ -693,7 +693,9 @@ void phsmm::_type_prior(lattice& l) {
 					++change;
 				tp = u;
 			}
-			l.prior[t][j] = log(nb.density((*_cprior)[wt], w.len-change, change))+log(nb.density((*_lprior)[wt], 1, w.len-1));
+			double pr_dur = max(ZERO, nb.density((*_lprior)[wt], 1, w.len-1));
+			double pr_chg = max(ZERO, nb.density((*_cprior)[wt], w.len-change, change));
+			l.prior[t][j] = log(pr_dur)+log(pr_chg);
 		}
 	}
 }
