@@ -27,6 +27,7 @@ static negative_binomial nb;
 //nnpylm::nnpylm(int n, npylm *lm): _n(n), _lm(lm), _chunk(new hpyp(_n)), _word(lm->_word), _letter(lm->_letter) {
 nnpylm::nnpylm(int n, int m, int l): _n(n), _dur_mu(0.5), _dur_kappa(2.0), _dur_r(0.0), _max_chunk(0), _chunk(new hpyp(_n)), _word(new hpyp(m)), _letter(new vpyp(l)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _len(new vector<int>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)), _lprior(new vector<double>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _chsize(new vector<int>(chunktype2::n, 0)) {
 	_hl = DEFAULT_H;
+	_hl_word = DEFAULT_H;
 	_chunk->set_base(_word.get());
 	_word->set_base(_letter.get());
 	beta_distribution be;
@@ -37,6 +38,7 @@ nnpylm::nnpylm(int n, int m, int l): _n(n), _dur_mu(0.5), _dur_kappa(2.0), _dur_
 
 nnpylm::nnpylm():_n(1), _dur_mu(0.5), _dur_kappa(2.0), _dur_r(0.0), _max_chunk(0), _chunk(new hpyp(_n)), _word(new hpyp(2)), _letter(new vpyp(10)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _len(new vector<int>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)), _lprior(new vector<double>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _chsize(new vector<int>(chunktype2::n, 0)) {
 	_hl = DEFAULT_H;
+	_hl_word = DEFAULT_H;
 	_chunk->set_base(_word.get());
 	_word->set_base(_letter.get());
 	beta_distribution be;
@@ -49,9 +51,16 @@ nnpylm::~nnpylm() {
 }
 
 void nnpylm::set_h(double h) {
-	_hl = h;
-	_chunk->set_h(h);
-	_word->set_h(h);
+	set_h(h, h);
+}
+
+void nnpylm::set_h(double chunk_h, double word_h) {
+	_hl = chunk_h;
+	_hl_word = word_h;
+	// set_h walks the base chain, so the word level is set second to override
+	// what the chunk level just wrote into it.
+	_chunk->set_h(chunk_h);
+	_word->set_h(word_h);
 }
 
 void nnpylm::set_duration_prior(double mu, double kappa, double r) {
@@ -187,6 +196,8 @@ void nnpylm::save(const char *file) {
 			throw "failed to save _max_chunk in nnpylm::save";
 		if (fwrite(&_hl, sizeof(double), 1, fp) != 1)
 			throw "failed to save _hl in nnpylm::save";
+		if (fwrite(&_hl_word, sizeof(double), 1, fp) != 1)
+			throw "failed to save _hl_word in nnpylm::save";
 	} catch (const char *ex) {
 		throw ex;
 	}
@@ -225,7 +236,9 @@ void nnpylm::load(const char *file) {
 			_max_chunk = max_chunk;
 		if (fread(&_hl, sizeof(double), 1, fp) != 1)
 			_hl = DEFAULT_H;
-		set_h(_hl);
+		if (fread(&_hl_word, sizeof(double), 1, fp) != 1)
+			_hl_word = _hl;
+		set_h(_hl, _hl_word);
 		_update_chsize();
 	} catch (const char *ex) {
 		throw ex;

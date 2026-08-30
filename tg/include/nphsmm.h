@@ -26,6 +26,7 @@ namespace npbnlp {
 			virtual void set_duration_prior(double mu, double kappa, double r);
 			virtual void set_max_chunk(int n);
 			virtual void set_h(double h);
+			virtual void set_h(double chunk_h, double word_h);
 			virtual int n();
 			virtual int m();
 			virtual int l();
@@ -47,6 +48,7 @@ namespace npbnlp {
 			double _dur_kappa;
 			double _dur_r;
 			double _hl;
+			double _hl_word;
 			int _max_chunk;
 			std::shared_ptr<hpyp> _class;
 			std::shared_ptr<std::vector<std::shared_ptr<hpyp> > > _chunk;

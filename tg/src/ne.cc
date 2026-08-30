@@ -40,6 +40,8 @@ static double dur_r = 0.0;
 static int init_epoch = NNPYLM_EPOCH;
 static double floor_h = log(1e-4);
 static bool floor_set = false;
+static double word_floor_h = log(1e-4);
+static bool word_floor_set = false;
 static int max_chunk = 0;
 static string prefix("nphsmm");
 static string pretrain;
@@ -85,6 +87,7 @@ void usage(int argc, char **argv) {
 	cout << "--max_chunk=int(default 0)\n";
 	cout << "--init_epoch=int(nnpylm initialization epoch, default 20)\n";
 	cout << "--floor=double(default 1e-4)\n";
+	cout << "--word_floor=double(default: follows --floor)\n";
 	cout << "--pretrain=file(use as pretraining dataset in training\n";
 	exit(1);
 }
@@ -133,6 +136,12 @@ int read_long_param(const char *opt, const char *arg) {
 		max_chunk = atoi(arg);
 	} else if (check(opt, "init_epoch")) {
 		init_epoch = atoi(arg);
+	} else if (check(opt, "word_floor")) {
+		double fl = atof(arg);
+		if (fl <= 0)
+			throw "invalid --word_floor";
+		word_floor_h = log(fl);
+		word_floor_set = true;
 	} else if (check(opt, "floor")) {
 		double fl = atof(arg);
 		if (fl <= 0)
@@ -177,6 +186,7 @@ int read_param(int argc, char **argv) {
 			{"max_chunk", required_argument, 0, 0},
 			{"init_epoch", required_argument, 0, 0},
 			{"floor", required_argument, 0, 0},
+			{"word_floor", required_argument, 0, 0},
 			{0, 0, 0, 0}
 		};
 		int option_index = 0;
@@ -310,7 +320,7 @@ int nnpy_pretrain(nnpylm& lm, vector<nsentence>& corpus) {
 
 int init(nio& f, vector<nsentence>& corpus, vector<nsentence>& supervised) {
 	nnpylm chunker(n, m, l);
-	chunker.set_h(floor_h);
+	chunker.set_h(floor_h, word_floor_set ? word_floor_h : floor_h);
 	chunker.set_duration_prior(dur_mu, dur_kappa, dur_r);
 	chunker.set_max_chunk(max_chunk);
 	if (corpus.size() < f.head.size()-1) {
@@ -400,7 +410,7 @@ int snapshot(nphsmm& model, int iter) {
 
 int mcmc(nio& f, vector<nsentence>& corpus, vector<nsentence>& supervised) {
 	nphsmm lm(n, m, l, k);
-	lm.set_h(floor_h);
+	lm.set_h(floor_h, word_floor_set ? word_floor_h : floor_h);
 	lm.set_k(K);
 	lm.set_duration_prior(dur_mu, dur_kappa, dur_r);
 	lm.set_max_chunk(max_chunk);
@@ -509,8 +519,8 @@ int parse(nio& f) {
 	nphsmm lm(n, m, l, k);
 	try {
 		lm.load(model.c_str());
-		if (floor_set)
-			lm.set_h(floor_h);
+		if (floor_set || word_floor_set)
+			lm.set_h(floor_h, word_floor_set ? word_floor_h : floor_h);
 	} catch (const char *ex) {
 		throw ex;
 	}
