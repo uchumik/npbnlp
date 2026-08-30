@@ -151,9 +151,6 @@ void dump(sentence& s) {
 
 int mcmc(io& f, vector<sentence>& corpus) {
 	ihmm hmm(n, m, k);
-	// Only the state ceiling is set here.  The letter models' vocabulary is a
-	// count they maintain themselves as symbols reach the root, so there is
-	// nothing to seed it with.
 	hmm.set_k(K);
 	hmm.slice(a, b);
 #ifdef _OPENMP
@@ -240,10 +237,9 @@ int parse() {
 	ihmm hmm(n, m, k);
 	try {
 		hmm.load(model.c_str());
-		// No set() here: load() restores _n, _m, _v, _k and _K, and the letter
-		// models learn their own _v as symbols reach the root.  Calling set()
-		// afterwards would put the initial vocabulary back and change the base
-		// measure inference scores against.
+		// load() restores the learned _n/_m/_v/_k/_K values.  The letter model
+		// counts _v as symbols reach the root, so resetting the initial vocabulary here
+		// would change the base measure used for scoring.
 	} catch (const char *ex) {
 		throw ex;
 	}

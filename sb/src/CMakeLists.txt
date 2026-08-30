@@ -9,24 +9,33 @@ link_directories(${CMAKE_SOURCE_DIR}/rd/src)
 link_directories(${CMAKE_SOURCE_DIR}/lm/src)
 link_directories(${LIBRARY_PATH})
 #add_executable(sbd main.cc sbd.cc cio.cc)
-add_executable(usbd usbd_main.cc usbd.cc usbd_l.cc usbd_w.cc cio.cc)
+add_executable(usbd usbd_main.cc usbd.cc usbd_l.cc usbd_w.cc)
 #add_executable(pcc poisson_concat.cc)
-add_executable(eval eval.cc cio.cc)
-add_executable(error error.cc cio.cc)
-add_executable(ckappa cohens_kappa.cc cio.cc)
-add_executable(fkappa fleiss_kappa.cc cio.cc)
+#add_executable(eval eval.cc cio.cc)
+add_executable(eval eval.cc)
+#add_executable(error error.cc cio.cc)
+add_executable(error error.cc)
+#add_executable(ckappa cohens_kappa.cc cio.cc)
+add_executable(ckappa cohens_kappa.cc)
+#add_executable(fkappa fleiss_kappa.cc cio.cc)
+add_executable(fkappa fleiss_kappa.cc)
 #add_executable(filter filter.cc cio.cc)
 #add_executable(correct correct_data.cc cio.cc)
 #add_executable(label split.cc cio.cc)
 #add_library(sb SHARED sbd.cc usbd.cc usbd_l.cc usbd_w.cc)
 add_library(sb SHARED usbd.cc usbd_l.cc usbd_w.cc)
 
+target_compile_options(usbd PUBLIC
+	$<$<CONFIG:Release>:-O3 -std=c++17>
+	$<$<CONFIG:Debug>:-g -pg -std=c++17>
+	)
 #target_compile_options(sbd PUBLIC
 #	$<$<CONFIG:Release>:-O3 -std=c++17>
 #	$<$<CONFIG:Debug>:-g -std=c++17>
 #	)
 
 find_package(Boost COMPONENTS serialization REQUIRED)
+message("Boost_LIBRARIES=${Boost_LIBRARIES}")
 find_package(OpenMP)
 if (OpenMP_CXX_FOUND)
 	#	target_link_libraries(sbd PUBLIC OpenMP::OpenMP_CXX io rd lm icuuc ${Boost_LIBRARIES})
@@ -58,3 +67,4 @@ endif()
 target_link_directories(usbd PUBLIC /usr/local/lib)
 #target_link_directories(pcc PUBLIC /usr/local/lib)
 target_link_directories(sb PUBLIC /usr/local/lib)
+set_property(TARGET usbd PROPERTY CXX_STANDARD 17)

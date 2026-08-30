@@ -30,6 +30,7 @@ static string train;
 static string test;
 static string model("ipcfg.model");
 static string dic("pa.dic");
+//static int node_id = 0;
 
 class dot_node {
 	public:
@@ -225,15 +226,20 @@ void dump_dot(tree& t, int n) {
 		str += " ";
 	}
 	vector<dot_node> nodes;
+	//cout << "digraph {" << endl;
+	//cout << "node [fontname=IPAPGothic]" << endl;
+	//cout << "edge [fontname=IPAPGothic]" << endl;
 	cout << "subgraph cluster_" << n << "{" << endl;
 	cout << "label=\"" << str << "\""<< endl;
 	tree_node(t, t.s.size()-1, nodes);
+	// label
 	for (auto i = nodes.begin(); i != nodes.end(); ++i) {
 		if (i->label[i->label.size()-1] == '\\') {
 			i->label += "\\";
 		}
 		cout << "n" << n << "_" << i->id << " [label=\"" << i->label << "\"]" << endl;
 	}
+	// edge
 	for (auto i = nodes.begin(); i != nodes.end(); ++i) {
 		if (i->left >= 0)
 			cout << "n" << n << "_" << i->id << " -> " << "n" << n << "_" << i->left << endl;
@@ -241,6 +247,7 @@ void dump_dot(tree& t, int n) {
 			cout << "n" << n << "_" << i->id << " -> " << "n" << n << "_" << i->right << endl;
 	}
 	cout << "}" << endl;
+	//cout << "}" << endl;
 }
 
 void dump(tree& t, int n) {
@@ -277,8 +284,9 @@ int mcmc() {
 	omp_set_num_threads(threads);
 #endif
 	for (auto i = 0; i < epoch; ++i) {
-		int rd[corpus.size()] = {0};
-		rd::shuffle(rd, corpus.size());
+		vector<int> rd(corpus.size(), 0);
+		//int rd[corpus.size()] = {0};
+		rd::shuffle(rd.data(), corpus.size());
 		int j = 0;
 		while (j < (int)corpus.size()) {
 			// remove
@@ -296,6 +304,7 @@ int mcmc() {
 				if (j+t < (int)corpus.size()) {
 					try {
 						tree tr = g.sample(f, rd[j+t]);
+						//dump(tr, rd[j+t]);
 						corpus[rd[j+t]] = tr;
 					} catch (const char *ex) {
 						cerr << ex << endl;
@@ -331,6 +340,11 @@ int mcmc() {
 		g.poisson_correction(1000);
 		if (dmp && (i+1)%dmp == 0) {
 			cout << endl;
+			//for (auto s = corpus.begin(); s != corpus.end(); ++s)
+			/*
+			   for (auto s = 0; s < corpus.size(); ++s)
+			   dump(corpus[s], s);
+			   */
 			dump_all(corpus);
 		}
 	}
@@ -348,8 +362,9 @@ int parse() {
 	ipcfg g(m);
 	try {
 		g.load(model.c_str());
-		// load() restores _m, _k, _K and _v; letter models update _v as symbols
-		// reach the root, so no external vocabulary initialization is needed.
+		// load() restores the learned _n/_m/_v/_k/_K values.  The letter model
+		// counts _v as symbols reach the root, so resetting the initial vocabulary here
+		// would change the base measure used for scoring.
 	} catch (const char *ex) {
 		throw ex;
 	}

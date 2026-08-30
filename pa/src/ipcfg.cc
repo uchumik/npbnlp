@@ -9,20 +9,6 @@
 #include<omp.h>
 #endif
 
-// Infinite PCFG in Chomsky normal form.  A binary rule A -> B C is scored
-// bottom up, as the joint of the three labels factored child-first:
-//
-//   P(A, B, C) = P(B | .) P(C | B) P(A | B, C)
-//
-// so _nonterm is one HPYP over labels whose context is the empty history for
-// B, (B) for C and (C, B) for A.  A preterminal A spanning word w is scored
-// P(A | .) W_A(w), where W_A is a per-label word HPYP backing off to a
-// character VPYP.  The parent is restricted to A <= max(B, C), which fixes the
-// otherwise free permutation of label identities.
-//
-// C and K were the initial vocabulary and label ceiling.  _v is now a count the
-// HPYP maintains itself, so C is unused; _v survives only because it sits in
-// the on-disk format.
 #define C 50000
 #define K 1000
 
@@ -114,18 +100,16 @@ tree ipcfg::sample(io& f, int i) {
 	}
 	vt dp;
 	_slice(c);
-	// inside
+	// Inside recurrence sums P(B)P(C|B)P(A|B,C) over split points.
 	int size = c.s.size();
 	for (auto j = 0; j < size; ++j) {
 		_calc_preterm(c, j, dp[j][j]);
 	}
 	for (auto l = 1; l < size; ++l) {
 		for (auto j = 0; j < size-l; ++j) {
-			//double mu = c.mu[j][j+l];
 			_calc_nonterm(c, j, j+l, dp);
 		}
 	}
-	// tree sampling
 	tree t(c.s);
 	int k = 0; // root
 	int id = t.s.size()-1; // root id
@@ -148,18 +132,16 @@ tree ipcfg::parse(io& f, int i) {
 	}
 	vt dp;
 	_slice(c);
-	// inside
+	// Inside recurrence sums P(B)P(C|B)P(A|B,C) over split points.
 	int size = c.s.size();
 	for (auto j = 0; j < size; ++j) {
 		_calc_preterm(c, j, dp[j][j]);
 	}
 	for (auto l = 1; l < size; ++l) {
 		for (auto j = 0; j < size-l; ++j) {
-			//double mu = c.mu[j][j+l];
 			_calc_nonterm(c, j, j+l, dp);
 		}
 	}
-	// tree sampling
 	tree t(c.s);
 	int k = 0; // root
 	int id = t.s.size()-1; // root id
@@ -249,7 +231,8 @@ void ipcfg::poisson_correction(int n) {
 	}
 }
 
-/* void ipcfg::set(int v, int k) {
+/*
+void ipcfg::set(int v, int k) {
 	_v = v;
 	_K = k;
 	_k = min(_k, _K);
@@ -257,7 +240,8 @@ void ipcfg::poisson_correction(int n) {
 		(*it)->set_v(_v);
 	}
 	_nonterm->set_v(k);
-} */
+}
+*/
 
 void ipcfg::set_k(int k) {
 	if (k <= 0)
@@ -333,8 +317,6 @@ void ipcfg::_traceback(cyk& c, int i, int j, int z, vt& a, tree& tr, bool best) 
 	}
 }
 
-// Inside probability of the one-word span (j, j).  Everything is accumulated in
-// logs, so the sum over labels is an lse rather than a sum of probabilities.
 void ipcfg::_calc_preterm(cyk& c, int j, vt& a) {
 	word& w = c.wd(j);
 	double mu = c.mu[j][j];
@@ -347,14 +329,6 @@ void ipcfg::_calc_preterm(cyk& c, int j, vt& a) {
 	}
 }
 
-// Inside probability of span (i, j):
-//
-//   alpha[i][j][A] = sum_k sum_{B,C} P(A,B,C) alpha[i][k][B] alpha[k+1][j][C]
-//
-// with the sum taken over the split point k and the labels the slice left in
-// the chart.  In logs the product becomes lp + alpha_l + alpha_r and the sum an
-// lse.  Candidates below the slice level mu are skipped: they are outside the
-// conditioning set, not merely unlikely.
 void ipcfg::_calc_nonterm(cyk& c, int i, int j, vt& a) {
 	double mu = c.mu[i][j];
 	for (auto k = i; k < j; ++k) {
@@ -389,15 +363,7 @@ void ipcfg::_calc_nonterm(cyk& c, int i, int j, vt& a) {
 	}
 }
 
-// One sweep of the slice variables.  Every preterminal span gets its own mu.
-// For the wider spans a single pivot span per width carries the freshly drawn
-// mu (_draw), and the remaining spans of that width are cut at the same level
-// (_slice_nonterm); the pivot then grows by one word, to the left or to the
-// right, whichever candidate span scores higher under _marginalize.  Drawing one
-// mu per width rather than per span is what keeps the chart connected: spans of
-// equal width are compared against a common threshold.
 void ipcfg::_slice(cyk& l) {
-	// terminal
 	for (auto i = 0; i < l.s.size(); ++i) {
 		_slice_preterm(l, i);
 	}
@@ -406,7 +372,6 @@ void ipcfg::_slice(cyk& l) {
 		table.push_back(_marginalize(l,i,i+1));
 	}
 	int p = rd::ln_draw(table);
-	//non terminal
 	for (auto m = 1; m < l.s.size()-1; ++m) {
 		double nu = _draw(l, p, p+m);
 		for (auto i = 0; i < l.s.size()-m; ++i) {
@@ -430,15 +395,9 @@ void ipcfg::_slice(cyk& l) {
 			p -= 1;
 		}
 	}
-	// root
 	_slice_root(l);
 }
 
-// log sum over every (split, B, C, A) of the rule score for span (i, j),
-// ignoring the children's inside mass.  Used to compare spans against each
-// other when choosing where the pivot goes next, so the common factors do not
-// have to be evaluated.  z starts at 0 and the first lse call is told to seed
-// rather than accumulate.
 double ipcfg::_marginalize(cyk& c, int i, int j) {
 	double z = 0;
 	for (auto k = i; k < j; ++k) {
@@ -460,7 +419,7 @@ double ipcfg::_marginalize(cyk& c, int i, int j) {
 				}
 				for (auto m = max(*l,*r); m > 0; --m) {
 					double lp =_nonterm->lp(m,s)+lp_l+lp_r;
-					z = math::lse(z,lp,(z==0.));
+					math::lse(z,lp,(z==0.));
 				}
 			}
 		}
@@ -468,13 +427,6 @@ double ipcfg::_marginalize(cyk& c, int i, int j) {
 	return z;
 }
 
-// Draw the slice level for span (i, j).  A rule is drawn from the current
-// posterior over (split, B, C, A), then
-//
-//   mu = u * P(A, B, C),   u ~ Beta(a, b)
-//
-// which in logs is log u + lp.  Since u <= 1 the rule that set the level always
-// clears it, so the span never empties.  Everything at or above mu is admitted.
 double ipcfg::_draw(cyk& c, int i, int j) {
 	beta_distribution be;
 	vector<double> table;
@@ -514,8 +466,6 @@ double ipcfg::_draw(cyk& c, int i, int j) {
 	return mu;
 }
 
-// Apply a level drawn elsewhere to span (i, j): enumerate the same rule
-// candidates as _draw and keep the parents whose score reaches mu.
 void ipcfg::_slice_nonterm(cyk& c, int i, int j, double mu) {
 	vector<double> table;
 	vector<int> z;
@@ -544,6 +494,8 @@ void ipcfg::_slice_nonterm(cyk& c, int i, int j, double mu) {
 			}
 		}
 	}
+	// P(B,C|A) := P(A->B C|A)
+	// P(B,C|A) \propto P(B,C,A) = P(A|B,C)P(B,C)
 	c.mu[i][j] = mu;
 	for (auto m = 0; m < (int)table.size(); ++m) {
 		if (table[m] >= mu) {
@@ -551,12 +503,26 @@ void ipcfg::_slice_nonterm(cyk& c, int i, int j, double mu) {
 		}
 	}
 }
-// Slice level for the preterminal span (i, i), where the score of label k is
-// log W_k(w_i) + log P(k | .).  As in _draw, mu is the drawn candidate's score
-// scaled by u ~ Beta(a, b), so that candidate survives its own cut.  The
-// admitted labels are stored as j+1 because the enumeration starts at label 1.
+/*
+   void ipcfg::_slice(cyk& l) {
+// terminal
+for (auto i = 0; i < l.s.size(); ++i) {
+_slice_preterm(l, i);
+}
+// non terminal
+for (auto m = 1; m < l.s.size()-1; ++m) {
+for (auto i = 0; i < l.s.size()-m; ++i) {
+_slice_nonterm(l, i, i+m);
+}
+}
+// root
+_slice_root(l);
+}
+*/
+
 void ipcfg::_slice_preterm(cyk& l, int i) {
 	beta_distribution be;
+	//shared_ptr<generator> g = generator::create();
 	word& w = l.wd(i);
 	vector<double> table;
 	for (auto k = 1; k < _k+1; ++k) {
@@ -565,6 +531,7 @@ void ipcfg::_slice_preterm(cyk& l, int i) {
 	}
 	int id = rd::ln_draw(table);
 	double mu = log(be(_a, _b))+table[id];
+	//double mu = table[id];
 	l.mu[i][i] = mu;
 	for (auto j = 0; j < (int)table.size(); ++j) {
 		if (table[j] >= mu) {
@@ -648,9 +615,7 @@ void ipcfg::_slice_root(cyk& c) {
 		}
 	}
 	int id = rd::ln_draw(table);
-	// table[id] is a log-domain score; log(be(_a,_b)+table[id]) takes the log of
-	// (0,1)+negative => NaN, which silenced root pruning entirely.
-	double mu = log(be(_a, _b))+table[id];
+	double mu = log(be(_a, _b)+table[id]);
 	c.mu[0][size-1] = mu;
 	c.k[0][size-1].insert(0);
 	/*

@@ -50,7 +50,6 @@ namespace npbnlp {
 			void _backward(clattice2& l, int i, const context *c, chunk& ch, double& lp, vt& b, int n, bool unk);
 			void _ch_draw(std::vector<int>& c);
 			void _type_prior(clattice2& l);
-			void _update_chsize();
 			std::mutex _mutex;
 		private:
 

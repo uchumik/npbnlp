@@ -57,7 +57,7 @@ namespace npbnlp {
 			std::shared_ptr<std::vector<int> > _words;
 			std::mutex _mutex;
 
-			void _forward(lattice& l, int i, const context *c, const context *t, word& w, int p, word& prev, int q, vt& a, vt& b, int n, int m, bool unk, bool not_exist);
+			void _forward(lattice& l, int i, const context *c, const context *t, double& ln_prior, word& w, int p, word& prev, int q, vt& a, vt& b, int n, int m, bool unk, bool not_exist);
 			void _backward(lattice& l, int i, const context *c, const context *t, word& w, int p, word& prev, int q, double& lpr, vt& b, int n, int m, bool unk, bool not_exist);
 			sentence _minfer(io& f, int i, bool best, sentence *cur);
 			void _mfill(lattice& l, vt& dp, vt& am, vt& bos, vt& trm);
@@ -69,6 +69,7 @@ namespace npbnlp {
 			void _type_prior(lattice& l);
 			void _resize();
 			void _shrink();
+			void _type_prior(lattice& l);
 	};
 }
 

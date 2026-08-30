@@ -239,15 +239,11 @@ void dump_word(io& f, vector<int>& head) {
 	int id = 0;
 	for (int i = 0; i < (int)head.size()-1; ++i) {
 		int t = head[i+1];
-		// the inter-word delimiter space between the last word of the PREVIOUS proposed sentence
-		// and the first word of this one is never emitted by the loop below (it only prints a
-		// trailing space when the NEXT word stays inside the SAME segment), so without this it is
-		// silently dropped whenever a sentence boundary is proposed here -- shrinking this
-		// segment's output by exactly one character relative to dump_letter's behavior (which
-		// slices raw characters directly and never loses anything at a cut). Restore it as a
-		// leading space on every continuation segment, mirroring how gold-standard cio files
-		// already represent inter-sentence boundaries (leading space on the continuation sentence).
-		if (i > 0 && id < s.size())
+		// The inner loop emits a delimiter only between two words of the same
+		// segment, so the space separating this segment from the previous one has
+		// no emitter.  It is supplied here, except where store_word already cut on
+		// that space and left a zero-length word for the inner loop to print.
+		if (i > 0 && id < s.size() && s.wd(id).len > 0)
 			cout << " ";
 		for (; id < s.size() && s.wd(id).head < t; ++id) {
 			word& w = s.wd(id);
@@ -362,9 +358,9 @@ void mcmc() {
 			cio t(valid.c_str());
 #pragma omp parallel for
 			for (auto k = 0; k < (int)t.chunk->size(); ++k) {
-				if (type == sequence_type::word) {
-					delete_nl((*t.chunk)[k]);
-				}
+				// strip gold newlines (CR candidates) from validation input so parse
+				// re-segments from run-on. delete_nl is a no-op for word mode.
+				delete_nl((*t.chunk)[k]);
 				vector<int> c;
 				bd.parse((*t.chunk)[k], c);
 				(*t.chunk)[k].head = move(c);
@@ -402,9 +398,9 @@ void mcmc() {
 		if (!valid.empty()) {
 			cio t(valid.c_str());
 			for (auto k = 0; k < (int)t.chunk->size(); ++k) {
-				if (type == sequence_type::word) {
-					delete_nl((*t.chunk)[k]);
-				}
+				// strip gold newlines (CR candidates) from validation input so parse
+				// re-segments from run-on. delete_nl is a no-op for word mode.
+				delete_nl((*t.chunk)[k]);
 				vector<int> c;
 				bd.parse((*t.chunk)[k], c);
 				(*t.chunk)[k].head = move(c);

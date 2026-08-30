@@ -5,13 +5,12 @@
 #include"wordtype.h"
 #include"chunktype.h"
 #include"negative_binomial.h"
-#include"beta.h"
-#include<cmath>
 #ifdef _OPENMP
 #include<omp.h>
 #endif
 
 #define C 1
+// _v is learned from the data, so no vocabulary seed is applied.
 #define A 1.
 #define B 1.
 #define CHUNK_CDF_TH 0.999
@@ -76,8 +75,7 @@ void nnpylm::add(nsentence& s) {
 			c.id = (*dic)[c];
 		}
 		freq[c.id]++;
-		int ct = c.type;
-		if (ct < 0)
+		if (c.type < 0)
 			continue;
 		int change = 0;
 		type t = wordtype::get(c.wd(0));
@@ -105,8 +103,7 @@ void nnpylm::remove(nsentence& s) {
 			dic->remove(c);
 			freq.erase(c.id);
 		}
-		int ct = c.type;
-		if (ct < 0)
+		if (c.type < 0)
 			continue;
 		int change = 0;
 		type t = wordtype::get(c.wd(0));
@@ -145,10 +142,12 @@ void nnpylm::poisson_correction(int n) {
 	_word->poisson_correction(n);
 }
 
-/* void nnpylm::set(int v) {
+/*
+void nnpylm::set(int v) {
 	if (v > 0)
 		_letter->set_v(v);
-} */
+}
+*/
 
 int nnpylm::n() {
 	return _n;
@@ -368,10 +367,8 @@ void nnpylm::_type_prior(clattice2& l) {
 		l.prior[t].resize(l.c[t].size(), 0);
 		for (auto i = 0; i < (int)l.c[t].size(); ++i) {
 			chunk& c = l.c[t][i];
-			int ct = c.type;
-			if (ct < 0)
-				continue;
 			int change = 0;
+			int len = 0;
 			type tp = wordtype::get(c.wd(0));
 			for (auto j = 0; j < c.len; ++j) {
 				type u = wordtype::get(c.wd(j));
