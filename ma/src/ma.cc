@@ -21,7 +21,7 @@ static int n = 1;
 static int m = 20;
 static int l = 2;
 static int k = 10;
-static int K = 50; // max pos size
+static int K = 100; // max pos size
 static int threads = 4;
 static int pre_epoch = 20;
 static int epoch = 500;
@@ -61,7 +61,7 @@ void usage(int argc, char **argv) {
 	cout << "-n, --word_order=int(default 1)\n";
 	cout << "-m, --letter_order=int(default 20)\n";
 	cout << "-l, --pos_order=int(default 2)\n";
-	cout << "-k, --pos=int(default 50)\n";
+	cout << "-k, --pos=int(default 100)\n";
 	cout << "-e, --epoch=int(default 500)\n";
 	cout << "--ckpt=int(snapshot interval, default 0)\n";
 	cout << "--init_epoch=int(npylm initialization epoch, default 20)\n";
