@@ -24,7 +24,7 @@ static string train;
 static string test;
 static string model("npylm.model");
 static string dic("word.dic");
-static double floor_h = log(1e-4);
+static double floor_h = log(1e-12);
 static bool floor_set = false;
 
 void progress(int i, double pct) {
@@ -45,7 +45,7 @@ void usage(int argc, char **argv) {
 	cout << "-m, --letter_order=int(default 20)\n";
 	cout << "-e, --epoch=int(default 500)\n";
 	cout << "-t, --threads=int(default 4)\n";
-	cout << "--floor=double(default 1e-4)\n";
+	cout << "--floor=double(default 1e-12)\n";
 	exit(1);
 }
 

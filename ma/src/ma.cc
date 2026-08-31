@@ -33,7 +33,7 @@ static double b = 5;
 static double dur_mu = 0.5;
 static double dur_kappa = 2.0;
 static double dur_r = 0.0;
-static double floor_h = log(1e-4);
+static double floor_h = log(1e-12);
 static bool floor_set = false;
 static string pretrain;
 static string train;
@@ -71,7 +71,7 @@ void usage(int argc, char **argv) {
 	cout << "--dur_mu=double(default 0.5)\n";
 	cout << "--dur_kappa=double(default 2.0)\n";
 	cout << "--dur_r=double(default 0.0)\n";
-	cout << "--floor=double(default 1e-4)\n";
+	cout << "--floor=double(default 1e-12)\n";
 	cout << "--pretrain=file(use as pretraining dataset in training\n";
 	exit(1);
 }
