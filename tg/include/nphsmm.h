@@ -27,6 +27,7 @@ namespace npbnlp {
 			virtual void set_max_chunk(int n);
 			virtual void set_h(double h);
 			virtual void set_h(double chunk_h, double word_h);
+			virtual void set_clength_prior(int lo, int hi, double cdf);
 			virtual int n();
 			virtual int m();
 			virtual int l();
@@ -49,6 +50,9 @@ namespace npbnlp {
 			double _dur_r;
 			double _hl;
 			double _hl_word;
+			int _clength_lo;
+			int _clength_hi;
+			double _clength_cdf;
 			int _max_chunk;
 			std::shared_ptr<hpyp> _class;
 			std::shared_ptr<std::vector<std::shared_ptr<hpyp> > > _chunk;
@@ -59,6 +63,7 @@ namespace npbnlp {
 			std::shared_ptr<std::vector<int> > _num;
 			std::shared_ptr<std::vector<int> > _change;
 			std::shared_ptr<std::vector<int> > _clength;
+			std::shared_ptr<std::vector<int> > _maxlen;
 			std::shared_ptr<std::vector<double> > _cprior;
 			std::shared_ptr<std::vector<int> > _words;
 			std::mutex _mutex;

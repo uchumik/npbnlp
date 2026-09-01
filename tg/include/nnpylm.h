@@ -23,6 +23,7 @@ namespace npbnlp {
 			virtual void set_max_chunk(int n);
 			virtual void set_h(double h);
 			virtual void set_h(double chunk_h, double word_h);
+			virtual void set_clength_prior(int lo, int hi, double cdf);
 			virtual void poisson_correction(int n = 100);
 			/* virtual void set(int v); */
 			virtual int n();
@@ -37,6 +38,9 @@ namespace npbnlp {
 			double _dur_r;
 			double _hl;
 			double _hl_word;
+			int _clength_lo;
+			int _clength_hi;
+			double _clength_cdf;
 			int _max_chunk;
 			std::shared_ptr<hpyp> _chunk;
 			std::shared_ptr<hpyp> _word;
@@ -48,6 +52,7 @@ namespace npbnlp {
 			std::shared_ptr<std::vector<double> > _lprior;
 			std::shared_ptr<std::vector<double> > _cprior;
 			std::shared_ptr<std::vector<int> > _chsize;
+			std::shared_ptr<std::vector<int> > _maxlen;
 			void _forward(clattice2& l, int i, const context *c, double& ln_prior, chunk& ch, chunk& p, vt& a, vt& b, int n, bool unk);
 			void _backward(clattice2& l, int i, const context *c, chunk& ch, double& lp, vt& b, int n, bool unk);
 			void _ch_draw(std::vector<int>& c);

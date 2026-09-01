@@ -32,6 +32,9 @@ static double floor_h = log(1e-4);
 static bool floor_set = false;
 static double word_floor_h = log(1e-12);
 static bool word_floor_set = false;
+static int clength_lo = 5;
+static int clength_hi = 12;
+static double clength_cdf = 0.90;
 static string pretrain;
 static string train;
 static string test;
@@ -71,6 +74,9 @@ void usage(int argc, char **argv) {
 	cout << "--max_chunk=int(default 0)\n";
 	cout << "--floor=double(default 1e-4)\n";
 	cout << "--word_floor=double(default 1e-12)\n";
+	cout << "--clength_lo=int(default 5)\n";
+	cout << "--clength_hi=int(default 12)\n";
+	cout << "--clength_cdf=double(default 0.90)\n";
 	cout << "--pretrain=file(use as pretraining dataset in training\n";
 	exit(1);
 }
@@ -111,6 +117,14 @@ int read_long_param(const char *opt, const char *arg) {
 		dur_r = atof(arg);
 	} else if (check(opt, "max_chunk")) {
 		max_chunk = atoi(arg);
+	} else if (check(opt, "clength_lo")) {
+		clength_lo = atoi(arg);
+	} else if (check(opt, "clength_hi")) {
+		clength_hi = atoi(arg);
+	} else if (check(opt, "clength_cdf")) {
+		clength_cdf = atof(arg);
+		if (clength_cdf <= 0 || clength_cdf >= 1)
+			throw "invalid --clength_cdf";
 	} else if (check(opt, "word_floor")) {
 		double fl = atof(arg);
 		if (fl <= 0)
@@ -158,6 +172,9 @@ int read_param(int argc, char **argv) {
 			{"max_chunk", required_argument, 0, 0},
 			{"floor", required_argument, 0, 0},
 			{"word_floor", required_argument, 0, 0},
+			{"clength_lo", required_argument, 0, 0},
+			{"clength_hi", required_argument, 0, 0},
+			{"clength_cdf", required_argument, 0, 0},
 			{0, 0, 0, 0}
 		};
 		int option_index = 0;
@@ -303,6 +320,7 @@ int mcmc(vector<nsentence>& supervised) {
 	*/
 	nnpylm chunker(n, m, l);
 	chunker.set_h(floor_h, word_floor_h);
+	chunker.set_clength_prior(clength_lo, clength_hi, clength_cdf);
 	chunker.set_duration_prior(dur_mu, dur_kappa, dur_r);
 	chunker.set_max_chunk(max_chunk);
 #ifdef _OPENMP
@@ -392,6 +410,7 @@ int parse() {
 	chunker.load(model.c_str());
 	if (floor_set || word_floor_set)
 		chunker.set_h(floor_h, word_floor_h);
+	chunker.set_clength_prior(clength_lo, clength_hi, clength_cdf);
 #ifdef _OPENMP
 	omp_set_num_threads(threads);
 #pragma omp parallel for ordered schedule(dynamic)

@@ -15,7 +15,9 @@
 #define K 300
 #define A 1.
 #define B 1.
-#define CHUNK_CDF_TH 0.999
+#define CHUNK_CDF_TH 0.90
+#define CLENGTH_LO 5
+#define CLENGTH_HI 12
 #define L 50
 #define ZERO 1e-16
 #define DEFAULT_H log(1e-4)
@@ -29,6 +31,10 @@ static negative_binomial nb;
 nphsmm::nphsmm(): _n(1), _m(2), _l(10), _k(20), _v(C), _K(K), _a(1), _b(1), _dur_mu(0.5), _dur_kappa(2.0), _dur_r(0.0), _max_chunk(0), _class(new hpyp(_n)), _chunk(new vector<shared_ptr<hpyp> >), _word(new vector<shared_ptr<hpyp> >), _letter(new vector<shared_ptr<vpyp> >), _prior(new vector<double>(chunktype2::n, 0)), _length(new vector<int>(chunktype2::n, 0)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _clength(new vector<int>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)) {
 	_hl = DEFAULT_H;
 	_hl_word = DEFAULT_H;
+	_clength_lo = CLENGTH_LO;
+	_clength_hi = CLENGTH_HI;
+	_clength_cdf = CHUNK_CDF_TH;
+	_maxlen = shared_ptr<vector<int> >(new vector<int>(chunktype2::n, 0));
 	//_class->set_v(K);
 	for (auto i = 0; i < _k+1; ++i) {
 		_chunk->push_back(shared_ptr<hpyp>(new hpyp(_n)));
@@ -46,6 +52,10 @@ nphsmm::nphsmm(): _n(1), _m(2), _l(10), _k(20), _v(C), _K(K), _a(1), _b(1), _dur
 nphsmm::nphsmm(int n, int m, int l, int k): _n(n), _m(m), _l(l), _k(k), _v(C), _K(K), _a(1), _b(1), _dur_mu(0.5), _dur_kappa(2.0), _dur_r(0.0), _max_chunk(0), _class(new hpyp(_n)), _chunk(new vector<shared_ptr<hpyp> >), _word(new vector<shared_ptr<hpyp> >), _letter(new vector<shared_ptr<vpyp> >), _prior(new vector<double>(chunktype2::n, 0)), _length(new vector<int>(chunktype2::n, 0)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _clength(new vector<int>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)) {
 	_hl = DEFAULT_H;
 	_hl_word = DEFAULT_H;
+	_clength_lo = CLENGTH_LO;
+	_clength_hi = CLENGTH_HI;
+	_clength_cdf = CHUNK_CDF_TH;
+	_maxlen = shared_ptr<vector<int> >(new vector<int>(chunktype2::n, 0));
 	//_class->set_v(K);
 	for (auto i = 0; i < _k+1; ++i) {
 		_chunk->push_back(shared_ptr<hpyp>(new hpyp(_n)));
@@ -65,6 +75,16 @@ nphsmm::~nphsmm() {
 
 void nphsmm::set_h(double h) {
 	set_h(h, h);
+}
+
+void nphsmm::set_clength_prior(int lo, int hi, double cdf) {
+	if (lo > 0)
+		_clength_lo = lo;
+	if (hi > 0)
+		_clength_hi = hi;
+	if (cdf > 0 && cdf < 1)
+		_clength_cdf = cdf;
+	_update_clength();
 }
 
 void nphsmm::set_h(double chunk_h, double word_h) {
@@ -173,6 +193,12 @@ void nphsmm::save(const char *file) {
 			throw "failed to save _hl in nphsmm::save";
 		if (fwrite(&_hl_word, sizeof(double), 1, fp) != 1)
 			throw "failed to save _hl_word in nphsmm::save";
+		if (fwrite(&_clength_lo, sizeof(int), 1, fp) != 1)
+			throw "failed to save _clength_lo in nphsmm::save";
+		if (fwrite(&_clength_hi, sizeof(int), 1, fp) != 1)
+			throw "failed to save _clength_hi in nphsmm::save";
+		if (fwrite(&_clength_cdf, sizeof(double), 1, fp) != 1)
+			throw "failed to save _clength_cdf in nphsmm::save";
 	} catch (const char *ex) {
 		throw ex;
 	}
@@ -239,6 +265,12 @@ void nphsmm::load(const char *file) {
 			_hl = DEFAULT_H;
 		if (fread(&_hl_word, sizeof(double), 1, fp) != 1)
 			_hl_word = _hl;
+		if (fread(&_clength_lo, sizeof(int), 1, fp) != 1)
+			_clength_lo = CLENGTH_LO;
+		if (fread(&_clength_hi, sizeof(int), 1, fp) != 1)
+			_clength_hi = CLENGTH_HI;
+		if (fread(&_clength_cdf, sizeof(double), 1, fp) != 1)
+			_clength_cdf = CHUNK_CDF_TH;
 		set_h(_hl, _hl_word);
 		_update_clength();
 	} catch (const char *ex) {
@@ -332,6 +364,8 @@ void nphsmm::add(nsentence& s) {
 					++change;
 				t = u;
 			}
+			if (ch.len > (*_maxlen)[ch.type])
+				(*_maxlen)[ch.type] = ch.len;
 			++(*_words)[ch.type];
 			(*_num)[ch.type] += ch.len-1;
 			(*_length)[ch.type] += ch.len;
@@ -432,8 +466,18 @@ void nphsmm::_update_clength() {
 		}
 		double cdf = 0;
 		int l = 1;
-		for (; cdf < CHUNK_CDF_TH && l < L; ++l)
+		for (; cdf < _clength_cdf && l < L; ++l)
 			cdf = nb.cdf((*_prior)[k], 1, l-1);
+		if (l < _clength_lo)
+			l = _clength_lo;
+		if (l > _clength_hi)
+			l = _clength_hi;
+		// a cap below what this epoch already assigned would take the current
+		// state out of the lattice, so the window only closes as the
+		// assignments themselves shorten
+		if (l < (*_maxlen)[k])
+			l = (*_maxlen)[k];
+		(*_maxlen)[k] = 0;
 		(*_clength)[k] = l;
 	}
 }

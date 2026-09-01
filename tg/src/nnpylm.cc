@@ -14,7 +14,9 @@
 #define C 1
 #define A 1.
 #define B 1.
-#define CHUNK_CDF_TH 0.999
+#define CHUNK_CDF_TH 0.90
+#define CLENGTH_LO 5
+#define CLENGTH_HI 12
 #define L 50
 #define ZERO 1e-16
 #define DEFAULT_H log(1e-4)
@@ -28,6 +30,10 @@ static negative_binomial nb;
 nnpylm::nnpylm(int n, int m, int l): _n(n), _dur_mu(0.5), _dur_kappa(2.0), _dur_r(0.0), _max_chunk(0), _chunk(new hpyp(_n)), _word(new hpyp(m)), _letter(new vpyp(l)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _len(new vector<int>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)), _lprior(new vector<double>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _chsize(new vector<int>(chunktype2::n, 0)) {
 	_hl = DEFAULT_H;
 	_hl_word = DEFAULT_H;
+	_clength_lo = CLENGTH_LO;
+	_clength_hi = CLENGTH_HI;
+	_clength_cdf = CHUNK_CDF_TH;
+	_maxlen = shared_ptr<vector<int> >(new vector<int>(chunktype2::n, 0));
 	_chunk->set_base(_word.get());
 	_word->set_base(_letter.get());
 	beta_distribution be;
@@ -39,6 +45,10 @@ nnpylm::nnpylm(int n, int m, int l): _n(n), _dur_mu(0.5), _dur_kappa(2.0), _dur_
 nnpylm::nnpylm():_n(1), _dur_mu(0.5), _dur_kappa(2.0), _dur_r(0.0), _max_chunk(0), _chunk(new hpyp(_n)), _word(new hpyp(2)), _letter(new vpyp(10)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _len(new vector<int>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)), _lprior(new vector<double>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _chsize(new vector<int>(chunktype2::n, 0)) {
 	_hl = DEFAULT_H;
 	_hl_word = DEFAULT_H;
+	_clength_lo = CLENGTH_LO;
+	_clength_hi = CLENGTH_HI;
+	_clength_cdf = CHUNK_CDF_TH;
+	_maxlen = shared_ptr<vector<int> >(new vector<int>(chunktype2::n, 0));
 	_chunk->set_base(_word.get());
 	_word->set_base(_letter.get());
 	beta_distribution be;
@@ -52,6 +62,16 @@ nnpylm::~nnpylm() {
 
 void nnpylm::set_h(double h) {
 	set_h(h, h);
+}
+
+void nnpylm::set_clength_prior(int lo, int hi, double cdf) {
+	if (lo > 0)
+		_clength_lo = lo;
+	if (hi > 0)
+		_clength_hi = hi;
+	if (cdf > 0 && cdf < 1)
+		_clength_cdf = cdf;
+	_update_chsize();
 }
 
 void nnpylm::set_h(double chunk_h, double word_h) {
@@ -96,6 +116,8 @@ void nnpylm::add(nsentence& s) {
 				++change;
 			t = u;
 		}
+		if (c.len > (*_maxlen)[ct])
+			(*_maxlen)[ct] = c.len;
 		(*_words)[ct]++;
 		(*_num)[ct] += c.len-1;
 		(*_len)[ct] += c.len;
@@ -198,6 +220,12 @@ void nnpylm::save(const char *file) {
 			throw "failed to save _hl in nnpylm::save";
 		if (fwrite(&_hl_word, sizeof(double), 1, fp) != 1)
 			throw "failed to save _hl_word in nnpylm::save";
+		if (fwrite(&_clength_lo, sizeof(int), 1, fp) != 1)
+			throw "failed to save _clength_lo in nnpylm::save";
+		if (fwrite(&_clength_hi, sizeof(int), 1, fp) != 1)
+			throw "failed to save _clength_hi in nnpylm::save";
+		if (fwrite(&_clength_cdf, sizeof(double), 1, fp) != 1)
+			throw "failed to save _clength_cdf in nnpylm::save";
 	} catch (const char *ex) {
 		throw ex;
 	}
@@ -238,6 +266,12 @@ void nnpylm::load(const char *file) {
 			_hl = DEFAULT_H;
 		if (fread(&_hl_word, sizeof(double), 1, fp) != 1)
 			_hl_word = _hl;
+		if (fread(&_clength_lo, sizeof(int), 1, fp) != 1)
+			_clength_lo = CLENGTH_LO;
+		if (fread(&_clength_hi, sizeof(int), 1, fp) != 1)
+			_clength_hi = CLENGTH_HI;
+		if (fread(&_clength_cdf, sizeof(double), 1, fp) != 1)
+			_clength_cdf = CHUNK_CDF_TH;
 		set_h(_hl, _hl_word);
 		_update_chsize();
 	} catch (const char *ex) {
@@ -407,8 +441,18 @@ void nnpylm::_update_chsize() {
 		}
 		double cdf = 0;
 		int l = 1;
-		for (; cdf < CHUNK_CDF_TH && l < L; ++l)
+		for (; cdf < _clength_cdf && l < L; ++l)
 			cdf = nb.cdf((*_lprior)[k], 1, l-1);
+		if (l < _clength_lo)
+			l = _clength_lo;
+		if (l > _clength_hi)
+			l = _clength_hi;
+		// a cap below what this epoch already assigned would take the current
+		// state out of the lattice, so the window only closes as the
+		// assignments themselves shorten
+		if (l < (*_maxlen)[k])
+			l = (*_maxlen)[k];
+		(*_maxlen)[k] = 0;
 		(*_chsize)[k] = l;
 	}
 }
