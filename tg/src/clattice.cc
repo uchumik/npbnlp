@@ -348,6 +348,11 @@ clattice2::clattice2(nio& f, int i, std::vector<int>& chsize) {
 			ch.id = (*dic)[ch];
 			ch.type = t;
 			c[j].push_back(ch);
+			// the transition needs the word before k, so at the start of the
+			// sentence there is none; the value it would produce is never read
+			// because the loop stops at k < 0
+			if (k == 0)
+				break;
 			t = chunktype2::transition(t, wt[k-1], wt[k]);
 			if (t < 0)
 				break;
