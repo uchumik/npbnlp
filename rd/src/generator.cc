@@ -40,7 +40,7 @@ generator::generator() {
 	// sized once and indexed by omp_get_thread_num() afterwards, so a later
 	// omp_set_num_threads() above the value seen here would run off the end
 	int t = omp_get_num_procs();
-	_g = shared_ptr<gen_t>(new sp(t));
+	_g = shared_ptr<sp>(new sp(t));
 	for (int i = 0; i < t; ++i)
 		(*_g)[i] = mt19937((*s)()); 
 #else
