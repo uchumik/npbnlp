@@ -14,6 +14,7 @@ namespace npbnlp {
 		public:
 			nphsmm();
 			nphsmm(int n, int m, int l, int k);
+			nphsmm(int n, int cn, int m, int l, int k);
 			virtual ~nphsmm();
 			virtual nsentence sample(nio& f, int i);
 			virtual nsentence sample(nio& f, int i, nsentence *cur);
@@ -28,6 +29,7 @@ namespace npbnlp {
 			virtual void set_h(double h);
 			virtual void set_h(double chunk_h, double word_h);
 			virtual int n();
+			virtual int cn();
 			virtual int m();
 			virtual int l();
 			virtual void slice(double a, double b);
@@ -37,6 +39,7 @@ namespace npbnlp {
 			virtual void load(const char *file);
 		protected:
 			int _n;
+			int _cn;
 			int _m;
 			int _l;
 			int _k;

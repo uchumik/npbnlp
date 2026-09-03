@@ -26,12 +26,12 @@ static unordered_map<int, int> cfreq;
 static unordered_map<int, int> kfreq;
 static negative_binomial nb;
 
-nphsmm::nphsmm(): _n(1), _m(2), _l(10), _k(20), _v(C), _K(K), _a(1), _b(1), _dur_mu(0.5), _dur_kappa(2.0), _dur_r(0.0), _max_chunk(0), _class(new hpyp(_n)), _chunk(new vector<shared_ptr<hpyp> >), _word(new vector<shared_ptr<hpyp> >), _letter(new vector<shared_ptr<vpyp> >), _prior(new vector<double>(chunktype2::n, 0)), _length(new vector<int>(chunktype2::n, 0)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _clength(new vector<int>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)) {
+nphsmm::nphsmm(): _n(1), _cn(1), _m(2), _l(10), _k(20), _v(C), _K(K), _a(1), _b(1), _dur_mu(0.5), _dur_kappa(2.0), _dur_r(0.0), _max_chunk(0), _class(new hpyp(_n)), _chunk(new vector<shared_ptr<hpyp> >), _word(new vector<shared_ptr<hpyp> >), _letter(new vector<shared_ptr<vpyp> >), _prior(new vector<double>(chunktype2::n, 0)), _length(new vector<int>(chunktype2::n, 0)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _clength(new vector<int>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)) {
 	_hl = DEFAULT_H;
 	_hl_word = DEFAULT_H;
 	//_class->set_v(K);
 	for (auto i = 0; i < _k+1; ++i) {
-		_chunk->push_back(shared_ptr<hpyp>(new hpyp(_n)));
+		_chunk->push_back(shared_ptr<hpyp>(new hpyp(_cn)));
 		_word->push_back(shared_ptr<hpyp>(new hpyp(_m)));
 		_letter->push_back(shared_ptr<vpyp>(new vpyp(_l)));
 		(*_word)[i]->set_base((*_letter)[i].get());
@@ -43,12 +43,29 @@ nphsmm::nphsmm(): _n(1), _m(2), _l(10), _k(20), _v(C), _K(K), _a(1), _b(1), _dur
 	_update_clength();
 }
 
-nphsmm::nphsmm(int n, int m, int l, int k): _n(n), _m(m), _l(l), _k(k), _v(C), _K(K), _a(1), _b(1), _dur_mu(0.5), _dur_kappa(2.0), _dur_r(0.0), _max_chunk(0), _class(new hpyp(_n)), _chunk(new vector<shared_ptr<hpyp> >), _word(new vector<shared_ptr<hpyp> >), _letter(new vector<shared_ptr<vpyp> >), _prior(new vector<double>(chunktype2::n, 0)), _length(new vector<int>(chunktype2::n, 0)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _clength(new vector<int>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)) {
+nphsmm::nphsmm(int n, int m, int l, int k): _n(n), _cn(1), _m(m), _l(l), _k(k), _v(C), _K(K), _a(1), _b(1), _dur_mu(0.5), _dur_kappa(2.0), _dur_r(0.0), _max_chunk(0), _class(new hpyp(_n)), _chunk(new vector<shared_ptr<hpyp> >), _word(new vector<shared_ptr<hpyp> >), _letter(new vector<shared_ptr<vpyp> >), _prior(new vector<double>(chunktype2::n, 0)), _length(new vector<int>(chunktype2::n, 0)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _clength(new vector<int>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)) {
 	_hl = DEFAULT_H;
 	_hl_word = DEFAULT_H;
 	//_class->set_v(K);
 	for (auto i = 0; i < _k+1; ++i) {
-		_chunk->push_back(shared_ptr<hpyp>(new hpyp(_n)));
+		_chunk->push_back(shared_ptr<hpyp>(new hpyp(_cn)));
+		_word->push_back(shared_ptr<hpyp>(new hpyp(_m)));
+		_letter->push_back(shared_ptr<vpyp>(new vpyp(_l)));
+		(*_word)[i]->set_base((*_letter)[i].get());
+		(*_chunk)[i]->set_base((*_word)[i].get());
+	}
+	beta_distribution be;
+	for (auto& p : *_prior) p = be(A, B);
+	for (auto& p : *_cprior) p = be(A, B);
+	_update_clength();
+}
+
+nphsmm::nphsmm(int n, int cn, int m, int l, int k): _n(n), _cn(cn), _m(m), _l(l), _k(k), _v(C), _K(K), _a(1), _b(1), _dur_mu(0.5), _dur_kappa(2.0), _dur_r(0.0), _max_chunk(0), _class(new hpyp(_n)), _chunk(new vector<shared_ptr<hpyp> >), _word(new vector<shared_ptr<hpyp> >), _letter(new vector<shared_ptr<vpyp> >), _prior(new vector<double>(chunktype2::n, 0)), _length(new vector<int>(chunktype2::n, 0)), _num(new vector<int>(chunktype2::n, 0)), _change(new vector<int>(chunktype2::n, 0)), _clength(new vector<int>(chunktype2::n, 0)), _cprior(new vector<double>(chunktype2::n, 0)), _words(new vector<int>(chunktype2::n, 0)) {
+	_hl = DEFAULT_H;
+	_hl_word = DEFAULT_H;
+	//_class->set_v(K);
+	for (auto i = 0; i < _k+1; ++i) {
+		_chunk->push_back(shared_ptr<hpyp>(new hpyp(_cn)));
 		_word->push_back(shared_ptr<hpyp>(new hpyp(_m)));
 		_letter->push_back(shared_ptr<vpyp>(new vpyp(_l)));
 		(*_word)[i]->set_base((*_letter)[i].get());
@@ -109,6 +126,10 @@ void nphsmm::set_max_chunk(int n) {
 
 int nphsmm::n() {
 	return _n;
+}
+
+int nphsmm::cn() {
+	return _cn;
 }
 
 int nphsmm::m() {
@@ -173,6 +194,8 @@ void nphsmm::save(const char *file) {
 			throw "failed to save _hl in nphsmm::save";
 		if (fwrite(&_hl_word, sizeof(double), 1, fp) != 1)
 			throw "failed to save _hl_word in nphsmm::save";
+		if (fwrite(&_cn, sizeof(int), 1, fp) != 1)
+			throw "failed to save _cn in nphsmm::save";
 	} catch (const char *ex) {
 		throw ex;
 	}
@@ -203,7 +226,7 @@ void nphsmm::load(const char *file) {
 		_class->load(fp);
 		while ((int)_chunk->size() < _k+1) {
 			int k = _chunk->size();
-			_chunk->push_back(shared_ptr<hpyp>(new hpyp(_n)));
+			_chunk->push_back(shared_ptr<hpyp>(new hpyp(_cn)));
 			_word->push_back(shared_ptr<hpyp>(new hpyp(_m)));
 			_letter->push_back(shared_ptr<vpyp>(new vpyp(_l)));
 			(*_chunk)[k]->set_base((*_word)[k].get());
@@ -239,6 +262,10 @@ void nphsmm::load(const char *file) {
 			_hl = DEFAULT_H;
 		if (fread(&_hl_word, sizeof(double), 1, fp) != 1)
 			_hl_word = _hl;
+		// models written before the emission order was split from the
+		// transition order carry it only inside the chunk lm itself
+		if (fread(&_cn, sizeof(int), 1, fp) != 1)
+			_cn = _chunk->empty() ? _n : (*_chunk)[0]->n();
 		set_h(_hl, _hl_word);
 		_update_clength();
 	} catch (const char *ex) {
@@ -266,7 +293,7 @@ void nphsmm::init(nsentence& s) {
 		vector<double> table;
 		for (int k = 1; k < _k+1; ++k) {
 			const context *c = (*_chunk)[k]->h();
-			for (int j = 1; j < _n; ++j) {
+			for (int j = 1; j < _cn; ++j) {
 				chunk& ch = s.ch(i-j);
 				context *d = c->find(ch.id);
 				if (!d)
@@ -629,7 +656,7 @@ nsentence nphsmm::_minfer(nio& f, int i, bool best, nsentence *cur) {
 	vt dp, am, trm, bos;
 	_slice(l, cur);
 	_length_prior(l);
-	int nw = _n-1;
+	int nw = _cn-1;
 	int nc = max(_n-1, 1);
 	vt *node = &bos;
 	for (int d = 0; d < nw+nc; ++d)
@@ -738,7 +765,7 @@ nsentence nphsmm::_minfer(nio& f, int i, bool best, nsentence *cur) {
 }
 
 void nphsmm::_mfill(clattice2& l, vt& dp, vt& am, vt& bos, vt& trm) {
-	int nw = _n-1;
+	int nw = _cn-1;
 	for (int t = 0; t < (int)l.c.size(); ++t) {
 		for (int j = 0; j < l.size(t); ++j) {
 			chunk& ch = l.ch(t, j+1);
@@ -888,7 +915,7 @@ void nphsmm::_resize() {
 	if (_k+1 > _K)
 		return;
 	++_k;
-	_chunk->push_back(shared_ptr<hpyp>(new hpyp(_n)));
+	_chunk->push_back(shared_ptr<hpyp>(new hpyp(_cn)));
 	_word->push_back(shared_ptr<hpyp>(new hpyp(_m)));
 	_letter->push_back(shared_ptr<vpyp>(new vpyp(_l)));
 	(*_chunk)[_k]->set_base((*_word)[_k].get());

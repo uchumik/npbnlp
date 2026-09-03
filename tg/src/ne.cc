@@ -20,7 +20,8 @@
 using namespace std;
 using namespace npbnlp;
 
-static int n = 2;
+static int n = 1;
+static int kn = 2;
 static int m = 3;
 static int l = 20;
 static int k = 10;
@@ -71,7 +72,8 @@ void usage(int argc, char **argv) {
 	cout << *argv << " --train file --tokenizer phsmm.model --wdic ma.dic --model file_to_save --cdic chunk.dic\n";
 	cout << *argv << " --parse file --tokenizer phsmm.model --wdic ma.dic --model modelfile --cdic chunk.dic\n";
 	cout << "[options]\n";
-	cout << "-n, --chunk_order=int(default 2)\n";
+	cout << "-n, --chunk_order=int(chunk emission order, default 1)\n";
+	cout << "--class_order=int(class transition order, default 2)\n";
 	cout << "-m, --word_order=int(default 3)\n";
 	cout << "-l, --letter_order=int(default 20)\n";
 	cout << "-k, --class=int(default 50)\n";
@@ -111,6 +113,8 @@ int read_long_param(const char *opt, const char *arg) {
 		tokenizer = arg;
 	} else if (check(opt, "chunk_order")) {
 		n = atoi(arg);
+	} else if (check(opt, "class_order")) {
+		kn = atoi(arg);
 	} else if (check(opt, "word_order")) {
 		m = atoi(arg);
 	} else if (check(opt, "letter_order")) {
@@ -172,6 +176,7 @@ int read_param(int argc, char **argv) {
 			{"model", required_argument, 0, 0},
 			{"tokenizer", required_argument, 0,0},
 			{"chunk_order", required_argument, 0, 0},
+			{"class_order", required_argument, 0, 0},
 			{"word_order", required_argument, 0, 0},
 			{"letter_order", required_argument, 0, 0},
 			{"class", required_argument, 0, 0},
@@ -409,7 +414,7 @@ int snapshot(nphsmm& model, int iter) {
 }
 
 int mcmc(nio& f, vector<nsentence>& corpus, vector<nsentence>& supervised) {
-	nphsmm lm(n, m, l, k);
+	nphsmm lm(kn, n, m, l, k);
 	lm.set_h(floor_h, word_floor_h);
 	lm.set_k(K);
 	lm.set_duration_prior(dur_mu, dur_kappa, dur_r);
@@ -516,7 +521,7 @@ int mcmc(nio& f, vector<nsentence>& corpus, vector<nsentence>& supervised) {
 int parse(nio& f) {
 	shared_ptr<cid> d = cid::create();
 	d->load(cdic.c_str());
-	nphsmm lm(n, m, l, k);
+	nphsmm lm(kn, n, m, l, k);
 	try {
 		lm.load(model.c_str());
 		if (floor_set || word_floor_set)
