@@ -399,7 +399,10 @@ void phsmm::remove(sentence& s) {
 		(*_len)[wt] -= w.len;
 		(*_num)[wt] -= w.len-1;
 	}
-	for (int k = _k-1; pfreq[k] == 0; --k) {
+	// _shrink pops class _k, so _k is the class that has to be empty. once _k
+	// reaches the cap _K it is an ordinary class rather than the free slot the
+	// walk assumes, and popping it destroys a per-class lm with live seats.
+	while (_k > 1 && pfreq[_k] == 0 && pfreq[_k-1] == 0) {
 		_shrink();
 	}
 }

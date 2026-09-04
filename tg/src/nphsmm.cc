@@ -423,10 +423,12 @@ void nphsmm::remove(nsentence& s) {
 			throw "class context not found in nphsmm::remove";
 		_class->remove(ch.k, c);
 	}
-	// bound the shrink walk: kfreq[0] is structurally 0 (the EOS seat's class is
-	// never counted), so a full teardown would otherwise walk k negative and
-	// pop_back the per-class LM vectors past empty (UB). keep at least class 1.
-	for (int k = _k-1; k >= 1 && kfreq[k] == 0; --k) {
+	// _shrink pops class _k, so _k is the class that has to be empty. once _k
+	// reaches the cap _K it is an ordinary class rather than the free slot the
+	// walk assumes, and popping it destroys a per-class lm with live seats.
+	// kfreq[0] is structurally 0 (the eos seat's class is never counted), so
+	// the walk keeps at least class 1.
+	while (_k > 1 && kfreq[_k] == 0 && kfreq[_k-1] == 0) {
 		_shrink();
 	}
 }
