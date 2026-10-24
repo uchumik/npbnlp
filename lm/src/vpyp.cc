@@ -2,11 +2,32 @@
 #include"hpyp.h"
 #include"math.h"
 #include"convinience.h"
+#include"lpb_cache.h"
 #include<random>
 
 
 using namespace std;
 using namespace npbnlp;
+
+static npbnlp::lpb_key vp_word_key(const vpyp *p, word& w, unsigned char kind) {
+	npbnlp::lpb_key k{p, kind, {w.len}};
+	for (int i = 0; i < w.len; ++i)
+		k._value.push_back((int)w[i]);
+	k._value.insert(k._value.end(), w.m.begin(), w.m.end());
+	return k;
+}
+static npbnlp::lpb_key vp_chunk_key(const vpyp *p, chunk& b, unsigned char kind) {
+	npbnlp::lpb_key k{p, kind, {b.len}};
+	for (int i = 0; i < b.len + 1; ++i) {
+		k._value.push_back(b[i]);
+		k._value.push_back(b.n[i]);
+		word& w = b.wd(i);
+		k._value.push_back(w.len);
+		for (int j = 0; j < w.len; ++j) k._value.push_back((int)w[j]);
+		k._value.insert(k._value.end(), w.m.begin(), w.m.end());
+	}
+	return k;
+}
 
 vpyp::vpyp():hpyp() {
 }
@@ -108,6 +129,20 @@ double vpyp::lp(chunk& b, const context *h) {
 double vpyp::_lpb(word& w) const {
 	if (!_base)
 		return -log(_v);
+	npbnlp::lpb_key key = vp_word_key(this, w, 2);
+	double cached;
+	if (lpb_cache_enabled() && lpb_cache_find(key, cached)) {
+		if (lpb_cache_check())
+			lpb_cache_verify(cached, _lpb_compute(w), key);
+		return cached;
+	}
+	double lp = _lpb_compute(w);
+	if (lpb_cache_enabled())
+		lpb_cache_store(key, lp);
+	return lp;
+}
+
+double vpyp::_lpb_compute(word& w) const {
 	double lp = 0;
 	for (int i = 0; i < w.len+1; ++i) {
 		int n = w.m[i];
@@ -130,6 +165,20 @@ double vpyp::_lpb(word& w) const {
 double vpyp::_lpb(chunk& b) const {
 	if (!_base)
 		return -log(_v);
+	npbnlp::lpb_key key = vp_chunk_key(this, b, 3);
+	double cached;
+	if (lpb_cache_enabled() && lpb_cache_find(key, cached)) {
+		if (lpb_cache_check())
+			lpb_cache_verify(cached, _lpb_compute(b), key);
+		return cached;
+	}
+	double lp = _lpb_compute(b);
+	if (lpb_cache_enabled())
+		lpb_cache_store(key, lp);
+	return lp;
+}
+
+double vpyp::_lpb_compute(chunk& b) const {
 	double lp = 0;
 	for (int i = 0;i < b.len+1; ++i) {
 		int n = b.n[i];

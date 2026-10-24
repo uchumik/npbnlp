@@ -63,3 +63,4 @@ CLAUDE.local.md
 AGENTS.md
 .claude/
 .agents/
+lm/src/pc_cache_test

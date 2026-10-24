@@ -5,7 +5,9 @@
 #include"chunk.h"
 #include"sentence.h"
 #include"nsentence.h"
+#include<atomic>
 namespace npbnlp {
+	extern std::atomic<unsigned long> lpb_generation;
 	class context;
 	class lm {
 		public:

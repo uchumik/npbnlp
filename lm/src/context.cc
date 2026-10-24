@@ -1,5 +1,6 @@
 #include"rd.h"
 #include"context.h"
+#include"pc_cache.h"
 #include"beta.h"
 #include"wordtype.h"
 #include<random>
@@ -88,6 +89,7 @@ int context::tu(int k) const {
 
 
 void context::set(int a, int b) {
+	++lpb_generation;
 	_a = a;
 	_b = b;
 }
@@ -116,22 +118,27 @@ context* context::make(int k) {
 }
 
 void context::incr_stop() {
+	++lpb_generation;
 	++_stop;
 }
 
 void context::decr_stop() {
+	++lpb_generation;
 	--_stop;
 }
 
 void context::incr_pass() {
+	++lpb_generation;
 	++_pass;
 }
 
 void context::decr_pass() {
+	++lpb_generation;
 	--_pass;
 }
 
 bool context::add(int k, lm *m) {
+	++lpb_generation;
 	++_stop;
 	context *c = this;
 	while ((c = c->parent()))
@@ -140,6 +147,7 @@ bool context::add(int k, lm *m) {
 }
 
 bool context::remove(int k) {
+	++lpb_generation;
 	--_stop;
 	context *c = this;
 	while ((c = c->parent()))
@@ -178,6 +186,17 @@ int context::sample(lm *m) {
 		k.push_back(it->first);
 	}
 	return k[rd::ln_draw(pr)];
+}
+
+int context::sample(lm *m, pc_cache& cache, pc_stats& stats) {
+	return cache.sample(this, m, stats);
+}
+
+vector<int> context::restaurant_keys() const {
+	vector<int> k;
+	for (auto it = _restaurant->cbegin(); it != _restaurant->cend(); ++it)
+		k.push_back(it->first);
+	return k;
 }
 
 shared_ptr<vector<int> > context::_get_restaurant(int k) {
@@ -359,6 +378,7 @@ void context::estimate_d(vector<double>& a, vector<double>& b, lm *m) {
 	}
 
 	void context::load(FILE *fp) {
+		++lpb_generation;
 		if (fread(&_k, sizeof(int), 1, fp) != 1)
 			throw "failed to read _k in context::load";
 		if (fread(&_n, sizeof(int), 1, fp) != 1)

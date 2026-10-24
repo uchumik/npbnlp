@@ -11,6 +11,8 @@
 #include<memory>
 #include<mutex>
 namespace npbnlp {
+	class pc_cache;
+	struct pc_stats;
 	class hpyp : public lm {
 		public:
 			hpyp();
@@ -91,10 +93,13 @@ namespace npbnlp {
 			double _prb(word& w) const;
 			double _lpb(chunk& c) const;
 			double _lpb(word& w) const;
+			double _lpb_compute(chunk& c) const;
+			double _lpb_compute(word& w) const;
 			double _correct(word& w) const;
 			void _estimate_poisson();
 			void _estimate_length(int n);
 			void _sample(std::vector<unsigned int>& w);
+			void _sample(std::vector<unsigned int>& w, pc_cache *cache, pc_stats *stats);
 			std::mutex _mutex;
 			cache _cache;
 	};

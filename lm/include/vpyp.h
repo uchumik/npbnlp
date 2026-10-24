@@ -20,6 +20,9 @@ namespace npbnlp {
 			double _prb(chunk& c) const;
 			double _lpb(word& w) const;
 			double _lpb(chunk& c) const;
+		protected:
+			double _lpb_compute(word& w) const;
+			double _lpb_compute(chunk& c) const;
 	};
 }
 

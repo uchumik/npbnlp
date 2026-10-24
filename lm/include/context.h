@@ -6,6 +6,8 @@
 #include<mutex>
 #include<vector>
 namespace npbnlp {
+	class pc_cache;
+	struct pc_stats;
 	using children = std::unordered_map<int, std::shared_ptr<context> >;
 	//using arrangement_t = std::unordered_map<int, std::shared_ptr<std::vector<int> > >;
 	class arrangements {
@@ -39,6 +41,8 @@ namespace npbnlp {
 			int stop() const;
 			int pass() const;
 			int sample(lm *m);
+			int sample(lm *m, pc_cache& cache, pc_stats& stats);
+			std::vector<int> restaurant_keys() const;
 			void incr_stop();
 			void incr_pass();
 			void decr_stop();

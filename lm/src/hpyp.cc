@@ -5,7 +5,11 @@
 #include"convinience.h"
 #include"chartype.h"
 #include"wordtype.h"
+#include"lpb_cache.h"
+#include"pc_cache.h"
+#include"vpyp.h"
 #include<random>
+#include<chrono>
 #ifdef _OPENMP
 #include<omp.h>
 #endif
@@ -13,6 +17,31 @@
 using namespace std;
 using namespace npbnlp;
 using gamma_dist = gamma_distribution<>;
+
+namespace npbnlp {
+	static lpb_key word_key(const hpyp *p, word& w, unsigned char kind, bool m) {
+		lpb_key k{p, kind, {w.len}};
+		for (int i = 0; i < w.len; ++i)
+			k._value.push_back((int)w[i]);
+		if (m)
+			k._value.insert(k._value.end(), w.m.begin(), w.m.end());
+		return k;
+	}
+	static lpb_key chunk_key(const hpyp *p, chunk& b, unsigned char kind, bool n) {
+		lpb_key k{p, kind, {b.len}};
+		for (int i = 0; i < b.len + 1; ++i) {
+			k._value.push_back(b[i]);
+			word& w = b.wd(i);
+			k._value.push_back(w.len);
+			for (int j = 0; j < w.len; ++j) k._value.push_back((int)w[j]);
+			if (n) {
+				k._value.push_back(b.n[i]);
+				k._value.insert(k._value.end(), w.m.begin(), w.m.end());
+			}
+		}
+		return k;
+	}
+}
 
 #define VOCAB 1
 #define STRENGTH 1
@@ -23,18 +52,23 @@ using gamma_dist = gamma_distribution<>;
 #define DEFAULT_H log(1e-4)
 
 hpyp::hpyp():_n(1),_a(1),_b(1),_hl(DEFAULT_H),_base(NULL),_v(VOCAB),_h(new context),_discount(new vector<double>(_n, DISCOUNT)),_strength(new vector<double>(_n, STRENGTH)),_bc(nullptr),_cbc(nullptr),/*_poisson(nullptr),*/_lambda(nullptr),/*_w(nullptr),*/_f(0)/*_f(nullptr)*/,_length(nullptr)/*,_lambda(nullptr)*/  {
+	++lpb_generation;
 }
 
 hpyp::hpyp(int n, double a, double b):_n(n),_a(a),_b(b),_hl(DEFAULT_H),_base(NULL),_v(VOCAB),_h(new context),_discount(new vector<double>(_n, DISCOUNT)),_strength(new vector<double>(_n, STRENGTH)),_bc(nullptr),_cbc(nullptr),/*_poisson(nullptr),*/_lambda(nullptr),/*_w(nullptr),*/_f(0)/*_f(nullptr)*/,_length(nullptr)/*,_lambda(nullptr)*/  {
+	++lpb_generation;
 }
 
 hpyp::hpyp(const hpyp& lm):_n(lm._n),_a(lm._a),_b(lm._b),_hl(lm._hl),_v(lm._v),_h(lm._h),_discount(lm._discount),_strength(lm._strength),_bc(lm._bc),_cbc(lm._cbc),_lambda(lm._lambda),_f(lm._f),_length(lm._length) {
+	++lpb_generation;
 }
 
 hpyp::hpyp(hpyp&& lm):_n(lm._n),_a(lm._a),_b(lm._b),_hl(lm._hl),_v(lm._v),_h(lm._h),_discount(lm._discount),_strength(lm._strength),_bc(lm._bc),_cbc(lm._cbc),_lambda(lm._lambda),_f(lm._f),_length(lm._length) {
+	++lpb_generation;
 }
 
 hpyp& hpyp::operator=(const hpyp& lm) {
+	++lpb_generation;
 	_n = lm._n;
 	_a = lm._a;
 	_b = lm._b;
@@ -53,6 +87,7 @@ hpyp& hpyp::operator=(const hpyp& lm) {
 }
 
 hpyp& hpyp::operator=(const hpyp&& lm) noexcept {
+	++lpb_generation;
 	_n = lm._n;
 	_a = lm._a;
 	_b = lm._b;
@@ -71,6 +106,7 @@ hpyp& hpyp::operator=(const hpyp&& lm) noexcept {
 }
 
 hpyp::~hpyp() {
+	++lpb_generation;
 }
 
 void hpyp::save(const char *file) {
@@ -121,6 +157,7 @@ void hpyp::load(const char *file) {
 }
 
 void hpyp::load(FILE *fp) {
+	++lpb_generation;
 	if (fread(&_n, sizeof(int), 1, fp) != 1)
 		throw "failed to read _n in hpyp::load";
 	if (fread(&_a, sizeof(double), 1, fp) != 1)
@@ -156,6 +193,7 @@ void hpyp::load(FILE *fp) {
 }
 
 void hpyp::set_h(double h) {
+	++lpb_generation;
 	_hl = h;
 	if (_base)
 		_base->set_h(h);
@@ -264,6 +302,7 @@ context* hpyp::make(word& w, int i) {
 }
 
 void hpyp::set_base(hpyp *b) {
+	++lpb_generation;
 	_base = b;
 	if (_base)
 		_base->set_h(_hl);
@@ -273,6 +312,7 @@ void hpyp::set_v(int v) {
 	if (v < 1)
 		throw "found invalid vocab setting";
 	_v = v;
+	++lpb_generation;
 }
 
 int hpyp::v() const {
@@ -379,6 +419,21 @@ double hpyp::_prb(word& w) const {
 double hpyp::_lpb(chunk& b) const {
 	if (!_base)
 		return -log(_v);
+	lpb_key key = chunk_key(this, b, 0, dynamic_cast<const vpyp*>(_base) != nullptr);
+	double cached;
+	if (lpb_cache_enabled() && lpb_cache_find(key, cached)) {
+		if (lpb_cache_check())
+			lpb_cache_verify(cached, _lpb_compute(b), key);
+		return cached;
+	}
+	double lp = _lpb_compute(b);
+	if (lpb_cache_enabled())
+		lpb_cache_store(key, lp);
+	return lp;
+	//return lp;
+}
+
+double hpyp::_lpb_compute(chunk& b) const {
 	double lp = 0;
 	for (int i = 0; i < b.len+1; ++i) {
 		int n = _base->n();
@@ -402,6 +457,20 @@ double hpyp::_lpb(chunk& b) const {
 double hpyp::_lpb(word& w) const {
 	if (!_base)
 		return -log(_v);
+	lpb_key key = word_key(this, w, 1, false);
+	double cached;
+	if (lpb_cache_enabled() && lpb_cache_find(key, cached)) {
+		if (lpb_cache_check())
+			lpb_cache_verify(cached, _lpb_compute(w), key);
+		return cached;
+	}
+	double lp = _lpb_compute(w);
+	if (lpb_cache_enabled())
+		lpb_cache_store(key, lp);
+	return lp;
+}
+
+double hpyp::_lpb_compute(word& w) const {
 	double correct = 0;
 	if (_lambda != nullptr)
 		correct = _correct(w);
@@ -435,6 +504,10 @@ double hpyp::_correct(word& w) const {
 }
 
 void hpyp::_sample(vector<unsigned int>& w) {
+	_sample(w, nullptr, nullptr);
+}
+
+void hpyp::_sample(vector<unsigned int>& w, pc_cache *cache, pc_stats *stats) {
 	unsigned int k = w[0];
 	do {
 		context *h = _base->h();
@@ -445,13 +518,20 @@ void hpyp::_sample(vector<unsigned int>& w) {
 			else
 				break;
 		}
-		k = h->sample(_base);
+		if (cache)
+			k = h->sample(_base, *cache, *stats);
+		else {
+			if (stats)
+				++stats->draws;
+			k = h->sample(_base);
+		}
 		if (k)
 			w.push_back(k);
 	} while ((w.size() == 1 && k == 0) || (k != 0 && w.size() < MAXLEN));
 }
 
 void hpyp::_estimate_length(int n) {
+	auto started = chrono::steady_clock::now();
 	if (_length == nullptr) {
 		_length = shared_ptr<vector<double> >(new vector<double>);
 		_f = 0;
@@ -460,11 +540,31 @@ void hpyp::_estimate_length(int n) {
 		_f = 0;
 	}
 	vector<vector<unsigned int> > k(n,vector<unsigned int>(1, 0));
+	unique_ptr<pc_cache> cache;
+	vector<pc_stats> stats;
+	if (pc_cache_enabled())
+		cache.reset(new pc_cache(_base->h()));
+#ifdef _OPENMP
+	if (pc_cache_enabled() || pc_cache_stats_enabled())
+		stats.resize(omp_get_max_threads());
+#else
+	if (pc_cache_enabled() || pc_cache_stats_enabled())
+		stats.resize(1);
+#endif
 #ifdef _OPENMP
 #pragma omp parallel for
 #endif
 	for (auto i = 0; i < n; ++i) {
-		_sample(k[i]);
+		if (pc_cache_enabled() || pc_cache_stats_enabled())
+			_sample(k[i], cache.get(), &stats[
+#ifdef _OPENMP
+				omp_get_thread_num()
+#else
+				0
+#endif
+			]);
+		else
+			_sample(k[i]);
 	}
 	for (auto i = 0; i < n; ++i) {
 		word w(k[i], 1, (int)k[i].size()-1);
@@ -486,6 +586,18 @@ void hpyp::_estimate_length(int n) {
 		else if (_f)
 			(*_length)[i] = -log(_f);
 	}
+	if (pc_cache_stats_enabled()) {
+		unsigned long draws = 0;
+		unsigned long hits = 0;
+		for (const pc_stats& s : stats) {
+			draws += s.draws;
+			hits += s.hits;
+		}
+		double wall = chrono::duration<double>(chrono::steady_clock::now()-started).count();
+		cerr << "PC_CACHE wall_s=" << wall << " draws=" << draws << " hits=" << hits
+			<< " entries=" << (cache ? cache->entries() : 0)
+			<< " mem_mb=" << (cache ? cache->bytes() / (1024. * 1024.) : 0.) << "\n";
+	}
 }
 
 void hpyp::_estimate_poisson() {
@@ -505,6 +617,7 @@ void hpyp::_estimate_poisson() {
 }
 
 bool hpyp::add(int k, context *h) {
+	++lpb_generation;
 	bool add_to_parent = false;
 	while (h && (add_to_parent = h->add(k, this))) {
 		h = h->parent();
@@ -515,6 +628,7 @@ bool hpyp::add(int k, context *h) {
 }
 
 void hpyp::add(word& w, context *h) {
+	++lpb_generation;
 	if (add(w.id, h) && _base) {
 		lock_guard<mutex> m(_mutex);
 		if (_bc == nullptr) {
@@ -526,6 +640,7 @@ void hpyp::add(word& w, context *h) {
 }
 
 void hpyp::add(chunk& c, context *h) {
+	++lpb_generation;
 	if (add(c.id, h) && _base) {
 		lock_guard<mutex> m(_mutex);
 		if (_cbc == nullptr) {
@@ -537,6 +652,7 @@ void hpyp::add(chunk& c, context *h) {
 }
 
 bool hpyp::remove(int k, context *h) {
+	++lpb_generation;
 	bool remove_from_parent = false;
 	while (h && (remove_from_parent = h->remove(k))){
 		h = h->parent();
@@ -547,6 +663,7 @@ bool hpyp::remove(int k, context *h) {
 }
 
 void hpyp::remove(word& w, context *h) {
+	++lpb_generation;
 	if (remove(w.id, h) && _base) {
 		lock_guard<mutex> m(_mutex);
 		int size = (*_bc)[w.id].size();
@@ -563,6 +680,7 @@ void hpyp::remove(word& w, context *h) {
 }
 
 void hpyp::remove(chunk& c, context *h) {
+	++lpb_generation;
 	if (remove(c.id, h) && _base) {
 		lock_guard<mutex> m(_mutex);
 		int size = (*_cbc)[c.id].size();
@@ -578,6 +696,7 @@ void hpyp::remove(chunk& c, context *h) {
 }
 
 void hpyp::estimate(int iter) {
+	++lpb_generation;
 	_h->cleanup();
 	beta_distribution be;
 	gamma_dist gm;
@@ -604,6 +723,7 @@ void hpyp::estimate(int iter) {
 }
 
 void hpyp::poisson_correction(int n) {
+	++lpb_generation;
 	if (_bc != nullptr) {
 		lock_guard<mutex> m(_mutex);
 		_estimate_length(n);
@@ -612,6 +732,7 @@ void hpyp::poisson_correction(int n) {
 }
 
 void hpyp::gibbs(int iter) {
+	++lpb_generation;
 	if (!_base || _bc == nullptr)
 		return;
 	for (int i = 0; i < iter; ++i) {
