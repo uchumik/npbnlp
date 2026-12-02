@@ -508,7 +508,8 @@ nsentence nphsmm::_minfer(nio& f, int i, bool best, nsentence *cur) {
 		bool unk = false;
 		int pos = t;
 		for (int q = 0; q < nw; ++q) {
-			chunk& y = (state[2+q] > 0 && pos >= 0) ? l.ch(pos, state[2+q]) : l.ch(-1, 1);
+			int len = (q == 0) ? state[0] : state[1+q];
+			chunk& y = (len > 0 && pos >= 0) ? l.ch(pos, len) : l.ch(-1, 1);
 			const context *h = !unk ? ctx->find(y.id) : NULL;
 			ctx = h ? h : ctx;
 			unk = unk || !h;
