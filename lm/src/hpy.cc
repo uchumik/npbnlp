@@ -606,8 +606,8 @@ double hpy::_lp(sentence& s, int i, int n) {
 	double lp = -log(_v); // base measure
 	if (_base) 
 		//return _base->lp(s.wd(i));
-		return max(_H_,_base->lp(s.wd(i)));
-	else if (n == 0)
+		lp = max(_H_,_base->lp(s.wd(i)));
+	if (n == 0)
 		return lp;
 	//auto c = _nc->cs_search(s, i, n);
 	auto z = _nz->cs_search(s, i-1, n-1);

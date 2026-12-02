@@ -109,12 +109,12 @@ double vpy::_lp(word& w, int i, int n) {
 }
 
 double vpy::_lp(sentence& s, int i, int n) {
+	double lp = -log(_v);
 	if (_base)
 		//return _base->lp(s.wd(i));
-		return max(_H_,_base->lp(s.wd(i)));
-	else if (n ==0)
-		return -log(_v);
-	double lp = 0;
+		lp = max(_H_,_base->lp(s.wd(i)));
+	if (n == 0)
+		return lp;
 	double z = 0;
 	auto c = _nz->cs_search(s, i-1, n-1);
 	for (auto j = c.size(); j > 0; --j) {
