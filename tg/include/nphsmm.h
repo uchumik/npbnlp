@@ -43,6 +43,7 @@ namespace npbnlp {
 			int _m;
 			int _l;
 			int _k;
+			int _out;
 			int _v;
 			int _K;
 			double _a;
@@ -65,8 +66,6 @@ namespace npbnlp {
 			std::shared_ptr<std::vector<double> > _cprior;
 			std::shared_ptr<std::vector<int> > _words;
 			std::mutex _mutex;
-			void _forward(clattice2& l, int i, const context *c, const context *z, double& prior, chunk& ch, int k, chunk& prev, int q, vt& a, vt& b, int n, bool unk, bool not_exsit);
-			void _backward(clattice& l, int i, const context *c, const context *z, chunk& ch, int k, chunk& prev, int q, double& lpr, vt& b, int n, bool unk, bool not_exist);
 			nsentence _minfer(nio& f, int i, bool best, nsentence *cur);
 			void _mfill(clattice2& l, vt& dp, vt& am, vt& bos, vt& trm);
 			void _mchain(clattice2& l, int pos, int d, const context *c, bool unk, chunk& ch, int p, double ln_prior, vt& as, vt& dpn, vt& an, vt& trm);

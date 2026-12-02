@@ -43,6 +43,7 @@ namespace npbnlp {
 			int sample(lm *m);
 			int sample(lm *m, pc_cache& cache, pc_stats& stats);
 			std::vector<int> restaurant_keys() const;
+			std::vector<int> keys() const;
 			void incr_stop();
 			void incr_pass();
 			void decr_stop();

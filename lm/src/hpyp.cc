@@ -18,32 +18,6 @@ using namespace std;
 using namespace npbnlp;
 using gamma_dist = gamma_distribution<>;
 
-namespace npbnlp {
-	static lpb_key word_key(const hpyp *p, word& w, unsigned char kind, bool m) {
-		lpb_key k{p, kind, {w.len}};
-		for (int i = 0; i < w.len; ++i)
-			k._value.push_back((int)w[i]);
-		if (m)
-			k._value.insert(k._value.end(), w.m.begin(), w.m.end());
-		return k;
-	}
-	static lpb_key chunk_key(const hpyp *p, chunk& b, unsigned char kind, bool n) {
-		lpb_key k{p, kind, {b.len}};
-		for (int i = 0; i < b.len + 1; ++i) {
-			k._value.push_back(b[i]);
-			word& w = b.wd(i);
-			k._value.push_back(w.len);
-			for (int j = 0; j < w.len; ++j) k._value.push_back((int)w[j]);
-			if (n) {
-				k._value.push_back(b.n[i]);
-				k._value.insert(k._value.end(), w.m.begin(), w.m.end());
-			}
-		}
-		return k;
-	}
-}
-
-#define VOCAB 1
 #define STRENGTH 1
 #define DISCOUNT 0.5
 #define POISSON_A 0.2
@@ -51,20 +25,16 @@ namespace npbnlp {
 #define MAXLEN 100
 #define DEFAULT_H log(1e-4)
 
-hpyp::hpyp():_n(1),_a(1),_b(1),_hl(DEFAULT_H),_base(NULL),_v(VOCAB),_h(new context),_discount(new vector<double>(_n, DISCOUNT)),_strength(new vector<double>(_n, STRENGTH)),_bc(nullptr),_cbc(nullptr),/*_poisson(nullptr),*/_lambda(nullptr),/*_w(nullptr),*/_f(0)/*_f(nullptr)*/,_length(nullptr)/*,_lambda(nullptr)*/  {
-	++lpb_generation;
+hpyp::hpyp():_n(1),_a(1),_b(1),_hl(DEFAULT_H),_base(NULL),_h(new context),_discount(new vector<double>(_n, DISCOUNT)),_strength(new vector<double>(_n, STRENGTH)),_bc(nullptr),_cbc(nullptr),/*_poisson(nullptr),*/_lambda(nullptr),/*_w(nullptr),*/_f(0)/*_f(nullptr)*/,_length(nullptr)/*,_lambda(nullptr)*/  {
 }
 
-hpyp::hpyp(int n, double a, double b):_n(n),_a(a),_b(b),_hl(DEFAULT_H),_base(NULL),_v(VOCAB),_h(new context),_discount(new vector<double>(_n, DISCOUNT)),_strength(new vector<double>(_n, STRENGTH)),_bc(nullptr),_cbc(nullptr),/*_poisson(nullptr),*/_lambda(nullptr),/*_w(nullptr),*/_f(0)/*_f(nullptr)*/,_length(nullptr)/*,_lambda(nullptr)*/  {
-	++lpb_generation;
+hpyp::hpyp(int n, double a, double b):_n(n),_a(a),_b(b),_hl(DEFAULT_H),_base(NULL),_h(new context),_discount(new vector<double>(_n, DISCOUNT)),_strength(new vector<double>(_n, STRENGTH)),_bc(nullptr),_cbc(nullptr),/*_poisson(nullptr),*/_lambda(nullptr),/*_w(nullptr),*/_f(0)/*_f(nullptr)*/,_length(nullptr)/*,_lambda(nullptr)*/  {
 }
 
-hpyp::hpyp(const hpyp& lm):_n(lm._n),_a(lm._a),_b(lm._b),_hl(lm._hl),_v(lm._v),_h(lm._h),_discount(lm._discount),_strength(lm._strength),_bc(lm._bc),_cbc(lm._cbc),_lambda(lm._lambda),_f(lm._f),_length(lm._length) {
-	++lpb_generation;
+hpyp::hpyp(const hpyp& lm):_n(lm._n),_a(lm._a),_b(lm._b),_hl(lm._hl),_h(lm._h),_discount(lm._discount),_strength(lm._strength),_bc(lm._bc),_cbc(lm._cbc),_lambda(lm._lambda),_f(lm._f),_length(lm._length) {
 }
 
-hpyp::hpyp(hpyp&& lm):_n(lm._n),_a(lm._a),_b(lm._b),_hl(lm._hl),_v(lm._v),_h(lm._h),_discount(lm._discount),_strength(lm._strength),_bc(lm._bc),_cbc(lm._cbc),_lambda(lm._lambda),_f(lm._f),_length(lm._length) {
-	++lpb_generation;
+hpyp::hpyp(hpyp&& lm):_n(lm._n),_a(lm._a),_b(lm._b),_hl(lm._hl),_h(lm._h),_discount(lm._discount),_strength(lm._strength),_bc(lm._bc),_cbc(lm._cbc),_lambda(lm._lambda),_f(lm._f),_length(lm._length) {
 }
 
 hpyp& hpyp::operator=(const hpyp& lm) {
@@ -73,7 +43,6 @@ hpyp& hpyp::operator=(const hpyp& lm) {
 	_a = lm._a;
 	_b = lm._b;
 	_hl = lm._hl;
-	_v = lm._v;
 	_h = lm._h;
 	_bc = lm._bc;
 	_cbc = lm._cbc;
@@ -92,7 +61,6 @@ hpyp& hpyp::operator=(const hpyp&& lm) noexcept {
 	_a = lm._a;
 	_b = lm._b;
 	_hl = lm._hl;
-	_v = lm._v;
 	_h = lm._h;
 	_bc = lm._bc;
 	_cbc = lm._cbc;
@@ -124,7 +92,8 @@ void hpyp::save(FILE *fp) {
 		throw "failed to write _a in hpyp::save";
 	if (fwrite(&_b, sizeof(double), 1, fp) != 1)
 		throw "failed to write _b in hpyp::save";
-	if (fwrite(&_v, sizeof(int), 1, fp) != 1)
+	int v = this->v();
+	if (fwrite(&v, sizeof(int), 1, fp) != 1)
 		throw "failed to write _v in hpyp::save";
 	if (fwrite(&(*_discount)[0], sizeof(double), _discount->size(), fp) != _discount->size())
 		throw "failed to write _discount in hpyp::save";
@@ -164,7 +133,8 @@ void hpyp::load(FILE *fp) {
 		throw "failed to read _a in hpyp::load";
 	if (fread(&_b, sizeof(double), 1, fp) != 1)
 		throw "failed to read _b in hpyp::load";
-	if (fread(&_v, sizeof(int), 1, fp) != 1)
+	int v;
+	if (fread(&v, sizeof(int), 1, fp) != 1)
 		throw "failed to read _v in hpyp::load";
 	_discount->resize(_n);
 	_strength->resize(_n);
@@ -308,15 +278,8 @@ void hpyp::set_base(hpyp *b) {
 		_base->set_h(_hl);
 }
 
-void hpyp::set_v(int v) {
-	if (v < 1)
-		throw "found invalid vocab setting";
-	_v = v;
-	++lpb_generation;
-}
-
 int hpyp::v() const {
-	return _v;
+	return _h->v() + 1;
 }
 
 double hpyp::pr(chunk& c, const context *h) {
@@ -386,7 +349,7 @@ double hpyp::lp(word& w, const context *h) {
 
 double hpyp::lp(int k, const context *h) {
 	if (!h)
-		return -log(_v);
+		return -log(v());
 	double lpr = 0;
 	double c = h->c();
 	double t = h->t();
@@ -418,23 +381,11 @@ double hpyp::_prb(word& w) const {
 
 double hpyp::_lpb(chunk& b) const {
 	if (!_base)
-		return -log(_v);
-	lpb_key key = chunk_key(this, b, 0, dynamic_cast<const vpyp*>(_base) != nullptr);
-	double cached;
-	if (lpb_cache_enabled() && lpb_cache_find(key, cached)) {
-		if (lpb_cache_check())
-			lpb_cache_verify(cached, _lpb_compute(b), key);
-		return cached;
-	}
-	double lp = _lpb_compute(b);
-	if (lpb_cache_enabled())
-		lpb_cache_store(key, lp);
-	return lp;
-	//return lp;
-}
-
-double hpyp::_lpb_compute(chunk& b) const {
+		return -log(v());
+	lpb_key key = lpb_chunk_key(this, 1, b, false, dynamic_cast<const vpyp*>(_base) != nullptr);
 	double lp = 0;
+	if (lpb_find(key, lp))
+		return lp;
 	for (int i = 0; i < b.len+1; ++i) {
 		int n = _base->n();
 		const context *h = _base->h();
@@ -450,31 +401,22 @@ double hpyp::_lpb_compute(chunk& b) const {
 		if (lp < _hl)
 			break;
 	}
-	return max(_hl,lp);
-	//return lp;
+	lp = max(_hl,lp);
+	lpb_store(key, lp);
+	return lp;
 }
 
 double hpyp::_lpb(word& w) const {
 	if (!_base)
-		return -log(_v);
-	lpb_key key = word_key(this, w, 1, false);
-	double cached;
-	if (lpb_cache_enabled() && lpb_cache_find(key, cached)) {
-		if (lpb_cache_check())
-			lpb_cache_verify(cached, _lpb_compute(w), key);
-		return cached;
-	}
-	double lp = _lpb_compute(w);
-	if (lpb_cache_enabled())
-		lpb_cache_store(key, lp);
-	return lp;
-}
-
-double hpyp::_lpb_compute(word& w) const {
+		return -log(v());
+	lpb_key key = lpb_word_key(this, 0, w, false);
+	double lp = 0;
+	if (lpb_find(key, lp))
+		return lp;
 	double correct = 0;
 	if (_lambda != nullptr)
 		correct = _correct(w);
-	double lp = correct;
+	lp = correct;
 	for (int i = 0; i < w.len+1; ++i) {
 		int n = _base->n();
 		const context *h = _base->h();
@@ -489,7 +431,9 @@ double hpyp::_lpb_compute(word& w) const {
 		if (lp < _hl)
 			break;
 	}
-	return max(_hl,lp);
+	lp = max(_hl,lp);
+	lpb_store(key, lp);
+	return lp;
 }
 
 double hpyp::_correct(word& w) const {
@@ -555,6 +499,7 @@ void hpyp::_estimate_length(int n) {
 #pragma omp parallel for
 #endif
 	for (auto i = 0; i < n; ++i) {
+		lpb_clear();
 		if (pc_cache_enabled() || pc_cache_stats_enabled())
 			_sample(k[i], cache.get(), &stats[
 #ifdef _OPENMP
@@ -621,8 +566,6 @@ bool hpyp::add(int k, context *h) {
 	bool add_to_parent = false;
 	while (h && (add_to_parent = h->add(k, this))) {
 		h = h->parent();
-		if (!h)
-			++_v;
 	}
 	return add_to_parent;
 }
@@ -656,8 +599,6 @@ bool hpyp::remove(int k, context *h) {
 	bool remove_from_parent = false;
 	while (h && (remove_from_parent = h->remove(k))){
 		h = h->parent();
-		if (!h)
-			--_v;
 	}
 	return remove_from_parent;
 }

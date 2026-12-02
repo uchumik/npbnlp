@@ -199,6 +199,10 @@ vector<int> context::restaurant_keys() const {
 	return k;
 }
 
+vector<int> context::keys() const {
+	return restaurant_keys();
+}
+
 shared_ptr<vector<int> > context::_get_restaurant(int k) {
 	auto it = _restaurant->find(k);
 	if (it != _restaurant->end()) {

@@ -79,7 +79,6 @@ namespace npbnlp {
 			double _b;
 			double _hl;
 			hpyp *_base;
-			int _v;
 			std::shared_ptr<context> _h;
 			std::shared_ptr<std::vector<double> > _discount;
 			std::shared_ptr<std::vector<double> > _strength;
@@ -100,6 +99,7 @@ namespace npbnlp {
 			void _estimate_length(int n);
 			void _sample(std::vector<unsigned int>& w);
 			void _sample(std::vector<unsigned int>& w, pc_cache *cache, pc_stats *stats);
+			void _sample(std::vector<unsigned int>& w, pc_cache& cache);
 			std::mutex _mutex;
 			cache _cache;
 	};

@@ -9,26 +9,6 @@
 using namespace std;
 using namespace npbnlp;
 
-static npbnlp::lpb_key vp_word_key(const vpyp *p, word& w, unsigned char kind) {
-	npbnlp::lpb_key k{p, kind, {w.len}};
-	for (int i = 0; i < w.len; ++i)
-		k._value.push_back((int)w[i]);
-	k._value.insert(k._value.end(), w.m.begin(), w.m.end());
-	return k;
-}
-static npbnlp::lpb_key vp_chunk_key(const vpyp *p, chunk& b, unsigned char kind) {
-	npbnlp::lpb_key k{p, kind, {b.len}};
-	for (int i = 0; i < b.len + 1; ++i) {
-		k._value.push_back(b[i]);
-		k._value.push_back(b.n[i]);
-		word& w = b.wd(i);
-		k._value.push_back(w.len);
-		for (int j = 0; j < w.len; ++j) k._value.push_back((int)w[j]);
-		k._value.insert(k._value.end(), w.m.begin(), w.m.end());
-	}
-	return k;
-}
-
 vpyp::vpyp():hpyp() {
 }
 
@@ -64,7 +44,7 @@ double vpyp::pr(chunk& c, const context *h) {
 // the HPYP chain rather than re-entering this mixture.
 double vpyp::lp(int k, const context *h) {
 	if (!h)
-		return -log(_v);
+		return -log(v());
 	// Sum stop_j p(k|context_j) times the passes above j over all depths.
 	double ln_pr = 0;
 	/*
@@ -84,7 +64,7 @@ double vpyp::lp(int k, const context *h) {
 		ln_pr = math::lse(ln_pr+ln_pr_pass,ln_pr_stop+hpyp::lp(k,c),(ln_pr==0));
 		c = c->parent();
 	}
-	return max(-log(_v), ln_pr-z);
+	return max(-log(v()), ln_pr-z);
 	//return _cache.set(k, h, ln_pr-z);
 }
 
@@ -128,22 +108,11 @@ double vpyp::lp(chunk& b, const context *h) {
 
 double vpyp::_lpb(word& w) const {
 	if (!_base)
-		return -log(_v);
-	npbnlp::lpb_key key = vp_word_key(this, w, 2);
-	double cached;
-	if (lpb_cache_enabled() && lpb_cache_find(key, cached)) {
-		if (lpb_cache_check())
-			lpb_cache_verify(cached, _lpb_compute(w), key);
-		return cached;
-	}
-	double lp = _lpb_compute(w);
-	if (lpb_cache_enabled())
-		lpb_cache_store(key, lp);
-	return lp;
-}
-
-double vpyp::_lpb_compute(word& w) const {
+		return -log(v());
+	lpb_key key = lpb_word_key(this, 2, w, true);
 	double lp = 0;
+	if (lpb_find(key, lp))
+		return lp;
 	for (int i = 0; i < w.len+1; ++i) {
 		int n = w.m[i];
 		context *h = _base->h();
@@ -158,28 +127,18 @@ double vpyp::_lpb_compute(word& w) const {
 		if (lp < _hl)
 			break;
 	}
-	return max(_hl,lp);
-	//return lp;
+	lp = max(_hl,lp);
+	lpb_store(key, lp);
+	return lp;
 }
 
 double vpyp::_lpb(chunk& b) const {
 	if (!_base)
-		return -log(_v);
-	npbnlp::lpb_key key = vp_chunk_key(this, b, 3);
-	double cached;
-	if (lpb_cache_enabled() && lpb_cache_find(key, cached)) {
-		if (lpb_cache_check())
-			lpb_cache_verify(cached, _lpb_compute(b), key);
-		return cached;
-	}
-	double lp = _lpb_compute(b);
-	if (lpb_cache_enabled())
-		lpb_cache_store(key, lp);
-	return lp;
-}
-
-double vpyp::_lpb_compute(chunk& b) const {
+		return -log(v());
+	lpb_key key = lpb_chunk_key(this, 3, b, true, dynamic_cast<const vpyp*>(_base) != nullptr);
 	double lp = 0;
+	if (lpb_find(key, lp))
+		return lp;
 	for (int i = 0;i < b.len+1; ++i) {
 		int n = b.n[i];
 		context *h = _base->h();
@@ -194,7 +153,9 @@ double vpyp::_lpb_compute(chunk& b) const {
 		if (lp < _hl)
 			break;
 	}
-	return max(_hl,lp);
+	lp = max(_hl,lp);
+	lpb_store(key, lp);
+	return lp;
 }
 
 double vpyp::_prb(chunk& c) const {
