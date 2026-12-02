@@ -10,6 +10,8 @@ set(CMAKE_DEPENDS_LANGUAGES
 set(CMAKE_DEPENDS_DEPENDENCY_FILES
   "/mnt/d/Work/build/npbnlp/tg/src/chunking.cc" "tg/src/CMakeFiles/ch.dir/chunking.cc.o" "gcc" "tg/src/CMakeFiles/ch.dir/chunking.cc.o.d"
   "/mnt/d/Work/build/npbnlp/tg/src/clattice.cc" "tg/src/CMakeFiles/ch.dir/clattice.cc.o" "gcc" "tg/src/CMakeFiles/ch.dir/clattice.cc.o.d"
+  "/mnt/d/Work/build/npbnlp/tg/src/hlattice.cc" "tg/src/CMakeFiles/ch.dir/hlattice.cc.o" "gcc" "tg/src/CMakeFiles/ch.dir/hlattice.cc.o.d"
+  "/mnt/d/Work/build/npbnlp/tg/src/ihmm.cc" "tg/src/CMakeFiles/ch.dir/ihmm.cc.o" "gcc" "tg/src/CMakeFiles/ch.dir/ihmm.cc.o.d"
   "/mnt/d/Work/build/npbnlp/tg/src/nnpylm.cc" "tg/src/CMakeFiles/ch.dir/nnpylm.cc.o" "gcc" "tg/src/CMakeFiles/ch.dir/nnpylm.cc.o.d"
   )
 

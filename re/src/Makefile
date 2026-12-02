@@ -31,6 +31,9 @@ default_target: all
 
 .SUFFIXES: .hpux_make_needs_suffix_list
 
+# Produce verbose output by default.
+VERBOSE = 1
+
 # Command-line flag to silence nested $(MAKE).
 $(VERBOSE)MAKESILENT = -s
 
@@ -145,18 +148,18 @@ cps/fast:
 .PHONY : cps/fast
 
 # Convenience name for target.
-re/src/CMakeFiles/kym.dir/rule:
-	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 re/src/CMakeFiles/kym.dir/rule
-.PHONY : re/src/CMakeFiles/kym.dir/rule
+re/src/CMakeFiles/ky.dir/rule:
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 re/src/CMakeFiles/ky.dir/rule
+.PHONY : re/src/CMakeFiles/ky.dir/rule
 
 # Convenience name for target.
-kym: re/src/CMakeFiles/kym.dir/rule
-.PHONY : kym
+ky: re/src/CMakeFiles/ky.dir/rule
+.PHONY : ky
 
 # fast build rule for target.
-kym/fast:
-	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f re/src/CMakeFiles/kym.dir/build.make re/src/CMakeFiles/kym.dir/build
-.PHONY : kym/fast
+ky/fast:
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f re/src/CMakeFiles/ky.dir/build.make re/src/CMakeFiles/ky.dir/build
+.PHONY : ky/fast
 
 common_prefix_search.o: common_prefix_search.cc.o
 .PHONY : common_prefix_search.o
@@ -187,7 +190,7 @@ hsmm.o: hsmm.cc.o
 
 # target to build an object file
 hsmm.cc.o:
-	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f re/src/CMakeFiles/kym.dir/build.make re/src/CMakeFiles/kym.dir/hsmm.cc.o
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f re/src/CMakeFiles/ky.dir/build.make re/src/CMakeFiles/ky.dir/hsmm.cc.o
 .PHONY : hsmm.cc.o
 
 hsmm.i: hsmm.cc.i
@@ -195,7 +198,7 @@ hsmm.i: hsmm.cc.i
 
 # target to preprocess a source file
 hsmm.cc.i:
-	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f re/src/CMakeFiles/kym.dir/build.make re/src/CMakeFiles/kym.dir/hsmm.cc.i
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f re/src/CMakeFiles/ky.dir/build.make re/src/CMakeFiles/ky.dir/hsmm.cc.i
 .PHONY : hsmm.cc.i
 
 hsmm.s: hsmm.cc.s
@@ -203,7 +206,7 @@ hsmm.s: hsmm.cc.s
 
 # target to generate assembly for a file
 hsmm.cc.s:
-	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f re/src/CMakeFiles/kym.dir/build.make re/src/CMakeFiles/kym.dir/hsmm.cc.s
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f re/src/CMakeFiles/ky.dir/build.make re/src/CMakeFiles/ky.dir/hsmm.cc.s
 .PHONY : hsmm.cc.s
 
 index.o: index.cc.o
@@ -235,7 +238,7 @@ koyomi.o: koyomi.cc.o
 
 # target to build an object file
 koyomi.cc.o:
-	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f re/src/CMakeFiles/kym.dir/build.make re/src/CMakeFiles/kym.dir/koyomi.cc.o
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f re/src/CMakeFiles/ky.dir/build.make re/src/CMakeFiles/ky.dir/koyomi.cc.o
 .PHONY : koyomi.cc.o
 
 koyomi.i: koyomi.cc.i
@@ -243,7 +246,7 @@ koyomi.i: koyomi.cc.i
 
 # target to preprocess a source file
 koyomi.cc.i:
-	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f re/src/CMakeFiles/kym.dir/build.make re/src/CMakeFiles/kym.dir/koyomi.cc.i
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f re/src/CMakeFiles/ky.dir/build.make re/src/CMakeFiles/ky.dir/koyomi.cc.i
 .PHONY : koyomi.cc.i
 
 koyomi.s: koyomi.cc.s
@@ -251,7 +254,7 @@ koyomi.s: koyomi.cc.s
 
 # target to generate assembly for a file
 koyomi.cc.s:
-	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f re/src/CMakeFiles/kym.dir/build.make re/src/CMakeFiles/kym.dir/koyomi.cc.s
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f re/src/CMakeFiles/ky.dir/build.make re/src/CMakeFiles/ky.dir/koyomi.cc.s
 .PHONY : koyomi.cc.s
 
 ylattice.o: ylattice.cc.o
@@ -259,7 +262,7 @@ ylattice.o: ylattice.cc.o
 
 # target to build an object file
 ylattice.cc.o:
-	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f re/src/CMakeFiles/kym.dir/build.make re/src/CMakeFiles/kym.dir/ylattice.cc.o
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f re/src/CMakeFiles/ky.dir/build.make re/src/CMakeFiles/ky.dir/ylattice.cc.o
 .PHONY : ylattice.cc.o
 
 ylattice.i: ylattice.cc.i
@@ -267,7 +270,7 @@ ylattice.i: ylattice.cc.i
 
 # target to preprocess a source file
 ylattice.cc.i:
-	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f re/src/CMakeFiles/kym.dir/build.make re/src/CMakeFiles/kym.dir/ylattice.cc.i
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f re/src/CMakeFiles/ky.dir/build.make re/src/CMakeFiles/ky.dir/ylattice.cc.i
 .PHONY : ylattice.cc.i
 
 ylattice.s: ylattice.cc.s
@@ -275,7 +278,7 @@ ylattice.s: ylattice.cc.s
 
 # target to generate assembly for a file
 ylattice.cc.s:
-	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f re/src/CMakeFiles/kym.dir/build.make re/src/CMakeFiles/kym.dir/ylattice.cc.s
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f re/src/CMakeFiles/ky.dir/build.make re/src/CMakeFiles/ky.dir/ylattice.cc.s
 .PHONY : ylattice.cc.s
 
 # Help Target
@@ -288,7 +291,7 @@ help:
 	@echo "... rebuild_cache"
 	@echo "... cps"
 	@echo "... idx"
-	@echo "... kym"
+	@echo "... ky"
 	@echo "... common_prefix_search.o"
 	@echo "... common_prefix_search.i"
 	@echo "... common_prefix_search.s"

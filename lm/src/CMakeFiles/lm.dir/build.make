@@ -27,6 +27,9 @@
 
 .SUFFIXES: .hpux_make_needs_suffix_list
 
+# Produce verbose output by default.
+VERBOSE = 1
+
 # Command-line flag to silence nested $(MAKE).
 $(VERBOSE)MAKESILENT = -s
 
@@ -209,6 +212,34 @@ lm/src/CMakeFiles/lm.dir/vpy.cc.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/lm.dir/vpy.cc.s"
 	cd /mnt/d/Work/build/npbnlp/lm/src && /usr/bin/g++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /mnt/d/Work/build/npbnlp/lm/src/vpy.cc -o CMakeFiles/lm.dir/vpy.cc.s
 
+lm/src/CMakeFiles/lm.dir/vhdp.cc.o: lm/src/CMakeFiles/lm.dir/flags.make
+lm/src/CMakeFiles/lm.dir/vhdp.cc.o: lm/src/vhdp.cc
+lm/src/CMakeFiles/lm.dir/vhdp.cc.o: lm/src/CMakeFiles/lm.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/mnt/d/Work/build/npbnlp/CMakeFiles --progress-num=$(CMAKE_PROGRESS_11) "Building CXX object lm/src/CMakeFiles/lm.dir/vhdp.cc.o"
+	cd /mnt/d/Work/build/npbnlp/lm/src && /usr/bin/g++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT lm/src/CMakeFiles/lm.dir/vhdp.cc.o -MF CMakeFiles/lm.dir/vhdp.cc.o.d -o CMakeFiles/lm.dir/vhdp.cc.o -c /mnt/d/Work/build/npbnlp/lm/src/vhdp.cc
+
+lm/src/CMakeFiles/lm.dir/vhdp.cc.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/lm.dir/vhdp.cc.i"
+	cd /mnt/d/Work/build/npbnlp/lm/src && /usr/bin/g++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /mnt/d/Work/build/npbnlp/lm/src/vhdp.cc > CMakeFiles/lm.dir/vhdp.cc.i
+
+lm/src/CMakeFiles/lm.dir/vhdp.cc.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/lm.dir/vhdp.cc.s"
+	cd /mnt/d/Work/build/npbnlp/lm/src && /usr/bin/g++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /mnt/d/Work/build/npbnlp/lm/src/vhdp.cc -o CMakeFiles/lm.dir/vhdp.cc.s
+
+lm/src/CMakeFiles/lm.dir/vhdp_context.cc.o: lm/src/CMakeFiles/lm.dir/flags.make
+lm/src/CMakeFiles/lm.dir/vhdp_context.cc.o: lm/src/vhdp_context.cc
+lm/src/CMakeFiles/lm.dir/vhdp_context.cc.o: lm/src/CMakeFiles/lm.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/mnt/d/Work/build/npbnlp/CMakeFiles --progress-num=$(CMAKE_PROGRESS_12) "Building CXX object lm/src/CMakeFiles/lm.dir/vhdp_context.cc.o"
+	cd /mnt/d/Work/build/npbnlp/lm/src && /usr/bin/g++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT lm/src/CMakeFiles/lm.dir/vhdp_context.cc.o -MF CMakeFiles/lm.dir/vhdp_context.cc.o.d -o CMakeFiles/lm.dir/vhdp_context.cc.o -c /mnt/d/Work/build/npbnlp/lm/src/vhdp_context.cc
+
+lm/src/CMakeFiles/lm.dir/vhdp_context.cc.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/lm.dir/vhdp_context.cc.i"
+	cd /mnt/d/Work/build/npbnlp/lm/src && /usr/bin/g++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /mnt/d/Work/build/npbnlp/lm/src/vhdp_context.cc > CMakeFiles/lm.dir/vhdp_context.cc.i
+
+lm/src/CMakeFiles/lm.dir/vhdp_context.cc.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/lm.dir/vhdp_context.cc.s"
+	cd /mnt/d/Work/build/npbnlp/lm/src && /usr/bin/g++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /mnt/d/Work/build/npbnlp/lm/src/vhdp_context.cc -o CMakeFiles/lm.dir/vhdp_context.cc.s
+
 # Object files for target lm
 lm_OBJECTS = \
 "CMakeFiles/lm.dir/hdp.cc.o" \
@@ -220,7 +251,9 @@ lm_OBJECTS = \
 "CMakeFiles/lm.dir/chartype.cc.o" \
 "CMakeFiles/lm.dir/kn.cc.o" \
 "CMakeFiles/lm.dir/hpy.cc.o" \
-"CMakeFiles/lm.dir/vpy.cc.o"
+"CMakeFiles/lm.dir/vpy.cc.o" \
+"CMakeFiles/lm.dir/vhdp.cc.o" \
+"CMakeFiles/lm.dir/vhdp_context.cc.o"
 
 # External object files for target lm
 lm_EXTERNAL_OBJECTS =
@@ -235,15 +268,17 @@ lm/src/liblm.so: lm/src/CMakeFiles/lm.dir/chartype.cc.o
 lm/src/liblm.so: lm/src/CMakeFiles/lm.dir/kn.cc.o
 lm/src/liblm.so: lm/src/CMakeFiles/lm.dir/hpy.cc.o
 lm/src/liblm.so: lm/src/CMakeFiles/lm.dir/vpy.cc.o
+lm/src/liblm.so: lm/src/CMakeFiles/lm.dir/vhdp.cc.o
+lm/src/liblm.so: lm/src/CMakeFiles/lm.dir/vhdp_context.cc.o
 lm/src/liblm.so: lm/src/CMakeFiles/lm.dir/build.make
 lm/src/liblm.so: io/src/libio.so
 lm/src/liblm.so: rd/src/librd.so
 lm/src/liblm.so: /usr/lib/x86_64-linux-gnu/libboost_serialization.so.1.83.0
+lm/src/liblm.so: /usr/lib/x86_64-linux-gnu/libboost_serialization.so.1.83.0
 lm/src/liblm.so: /usr/lib/gcc/x86_64-linux-gnu/13/libgomp.so
 lm/src/liblm.so: /usr/lib/x86_64-linux-gnu/libpthread.a
-lm/src/liblm.so: /usr/lib/x86_64-linux-gnu/libboost_serialization.so.1.83.0
 lm/src/liblm.so: lm/src/CMakeFiles/lm.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/mnt/d/Work/build/npbnlp/CMakeFiles --progress-num=$(CMAKE_PROGRESS_11) "Linking CXX shared library liblm.so"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/mnt/d/Work/build/npbnlp/CMakeFiles --progress-num=$(CMAKE_PROGRESS_13) "Linking CXX shared library liblm.so"
 	cd /mnt/d/Work/build/npbnlp/lm/src && $(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/lm.dir/link.txt --verbose=$(VERBOSE)
 
 # Rule to build all files generated by this target.

@@ -27,6 +27,9 @@
 
 .SUFFIXES: .hpux_make_needs_suffix_list
 
+# Produce verbose output by default.
+VERBOSE = 1
+
 # Command-line flag to silence nested $(MAKE).
 $(VERBOSE)MAKESILENT = -s
 
@@ -111,9 +114,9 @@ lm/src/hpy_test: lm/src/CMakeFiles/hpy_test.dir/build.make
 lm/src/hpy_test: io/src/libio.so
 lm/src/hpy_test: rd/src/librd.so
 lm/src/hpy_test: /usr/lib/x86_64-linux-gnu/libboost_serialization.so.1.83.0
+lm/src/hpy_test: /usr/lib/x86_64-linux-gnu/libboost_serialization.so.1.83.0
 lm/src/hpy_test: /usr/lib/gcc/x86_64-linux-gnu/13/libgomp.so
 lm/src/hpy_test: /usr/lib/x86_64-linux-gnu/libpthread.a
-lm/src/hpy_test: /usr/lib/x86_64-linux-gnu/libboost_serialization.so.1.83.0
 lm/src/hpy_test: lm/src/CMakeFiles/hpy_test.dir/link.txt
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/mnt/d/Work/build/npbnlp/CMakeFiles --progress-num=$(CMAKE_PROGRESS_3) "Linking CXX executable hpy_test"
 	cd /mnt/d/Work/build/npbnlp/lm/src && $(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/hpy_test.dir/link.txt --verbose=$(VERBOSE)

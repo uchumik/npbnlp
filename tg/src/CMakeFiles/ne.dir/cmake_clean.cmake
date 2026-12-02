@@ -1,6 +1,10 @@
 file(REMOVE_RECURSE
   "CMakeFiles/ne.dir/clattice.cc.o"
   "CMakeFiles/ne.dir/clattice.cc.o.d"
+  "CMakeFiles/ne.dir/hlattice.cc.o"
+  "CMakeFiles/ne.dir/hlattice.cc.o.d"
+  "CMakeFiles/ne.dir/ihmm.cc.o"
+  "CMakeFiles/ne.dir/ihmm.cc.o.d"
   "CMakeFiles/ne.dir/ne.cc.o"
   "CMakeFiles/ne.dir/ne.cc.o.d"
   "CMakeFiles/ne.dir/nnpylm.cc.o"

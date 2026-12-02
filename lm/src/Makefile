@@ -31,6 +31,9 @@ default_target: all
 
 .SUFFIXES: .hpux_make_needs_suffix_list
 
+# Produce verbose output by default.
+VERBOSE = 1
+
 # Command-line flag to silence nested $(MAKE).
 $(VERBOSE)MAKESILENT = -s
 
@@ -201,6 +204,20 @@ hdp_test/fast:
 .PHONY : hdp_test/fast
 
 # Convenience name for target.
+lm/src/CMakeFiles/vhdp_test.dir/rule:
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 lm/src/CMakeFiles/vhdp_test.dir/rule
+.PHONY : lm/src/CMakeFiles/vhdp_test.dir/rule
+
+# Convenience name for target.
+vhdp_test: lm/src/CMakeFiles/vhdp_test.dir/rule
+.PHONY : vhdp_test
+
+# fast build rule for target.
+vhdp_test/fast:
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/vhdp_test.dir/build.make lm/src/CMakeFiles/vhdp_test.dir/build
+.PHONY : vhdp_test/fast
+
+# Convenience name for target.
 lm/src/CMakeFiles/lm.dir/rule:
 	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 lm/src/CMakeFiles/lm.dir/rule
 .PHONY : lm/src/CMakeFiles/lm.dir/rule
@@ -251,6 +268,7 @@ chartype.o: chartype.cc.o
 chartype.cc.o:
 	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/lm_test.dir/build.make lm/src/CMakeFiles/lm_test.dir/chartype.cc.o
 	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/hdp_test.dir/build.make lm/src/CMakeFiles/hdp_test.dir/chartype.cc.o
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/vhdp_test.dir/build.make lm/src/CMakeFiles/vhdp_test.dir/chartype.cc.o
 	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/lm.dir/build.make lm/src/CMakeFiles/lm.dir/chartype.cc.o
 .PHONY : chartype.cc.o
 
@@ -261,6 +279,7 @@ chartype.i: chartype.cc.i
 chartype.cc.i:
 	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/lm_test.dir/build.make lm/src/CMakeFiles/lm_test.dir/chartype.cc.i
 	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/hdp_test.dir/build.make lm/src/CMakeFiles/hdp_test.dir/chartype.cc.i
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/vhdp_test.dir/build.make lm/src/CMakeFiles/vhdp_test.dir/chartype.cc.i
 	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/lm.dir/build.make lm/src/CMakeFiles/lm.dir/chartype.cc.i
 .PHONY : chartype.cc.i
 
@@ -271,6 +290,7 @@ chartype.s: chartype.cc.s
 chartype.cc.s:
 	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/lm_test.dir/build.make lm/src/CMakeFiles/lm_test.dir/chartype.cc.s
 	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/hdp_test.dir/build.make lm/src/CMakeFiles/hdp_test.dir/chartype.cc.s
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/vhdp_test.dir/build.make lm/src/CMakeFiles/vhdp_test.dir/chartype.cc.s
 	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/lm.dir/build.make lm/src/CMakeFiles/lm.dir/chartype.cc.s
 .PHONY : chartype.cc.s
 
@@ -281,6 +301,7 @@ context.o: context.cc.o
 context.cc.o:
 	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/lm_test.dir/build.make lm/src/CMakeFiles/lm_test.dir/context.cc.o
 	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/hdp_test.dir/build.make lm/src/CMakeFiles/hdp_test.dir/context.cc.o
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/vhdp_test.dir/build.make lm/src/CMakeFiles/vhdp_test.dir/context.cc.o
 	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/lm.dir/build.make lm/src/CMakeFiles/lm.dir/context.cc.o
 .PHONY : context.cc.o
 
@@ -291,6 +312,7 @@ context.i: context.cc.i
 context.cc.i:
 	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/lm_test.dir/build.make lm/src/CMakeFiles/lm_test.dir/context.cc.i
 	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/hdp_test.dir/build.make lm/src/CMakeFiles/hdp_test.dir/context.cc.i
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/vhdp_test.dir/build.make lm/src/CMakeFiles/vhdp_test.dir/context.cc.i
 	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/lm.dir/build.make lm/src/CMakeFiles/lm.dir/context.cc.i
 .PHONY : context.cc.i
 
@@ -301,6 +323,7 @@ context.s: context.cc.s
 context.cc.s:
 	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/lm_test.dir/build.make lm/src/CMakeFiles/lm_test.dir/context.cc.s
 	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/hdp_test.dir/build.make lm/src/CMakeFiles/hdp_test.dir/context.cc.s
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/vhdp_test.dir/build.make lm/src/CMakeFiles/vhdp_test.dir/context.cc.s
 	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/lm.dir/build.make lm/src/CMakeFiles/lm.dir/context.cc.s
 .PHONY : context.cc.s
 
@@ -574,6 +597,84 @@ test.cc.s:
 	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/lm_test.dir/build.make lm/src/CMakeFiles/lm_test.dir/test.cc.s
 .PHONY : test.cc.s
 
+vhdp.o: vhdp.cc.o
+.PHONY : vhdp.o
+
+# target to build an object file
+vhdp.cc.o:
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/vhdp_test.dir/build.make lm/src/CMakeFiles/vhdp_test.dir/vhdp.cc.o
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/lm.dir/build.make lm/src/CMakeFiles/lm.dir/vhdp.cc.o
+.PHONY : vhdp.cc.o
+
+vhdp.i: vhdp.cc.i
+.PHONY : vhdp.i
+
+# target to preprocess a source file
+vhdp.cc.i:
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/vhdp_test.dir/build.make lm/src/CMakeFiles/vhdp_test.dir/vhdp.cc.i
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/lm.dir/build.make lm/src/CMakeFiles/lm.dir/vhdp.cc.i
+.PHONY : vhdp.cc.i
+
+vhdp.s: vhdp.cc.s
+.PHONY : vhdp.s
+
+# target to generate assembly for a file
+vhdp.cc.s:
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/vhdp_test.dir/build.make lm/src/CMakeFiles/vhdp_test.dir/vhdp.cc.s
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/lm.dir/build.make lm/src/CMakeFiles/lm.dir/vhdp.cc.s
+.PHONY : vhdp.cc.s
+
+vhdp_context.o: vhdp_context.cc.o
+.PHONY : vhdp_context.o
+
+# target to build an object file
+vhdp_context.cc.o:
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/vhdp_test.dir/build.make lm/src/CMakeFiles/vhdp_test.dir/vhdp_context.cc.o
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/lm.dir/build.make lm/src/CMakeFiles/lm.dir/vhdp_context.cc.o
+.PHONY : vhdp_context.cc.o
+
+vhdp_context.i: vhdp_context.cc.i
+.PHONY : vhdp_context.i
+
+# target to preprocess a source file
+vhdp_context.cc.i:
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/vhdp_test.dir/build.make lm/src/CMakeFiles/vhdp_test.dir/vhdp_context.cc.i
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/lm.dir/build.make lm/src/CMakeFiles/lm.dir/vhdp_context.cc.i
+.PHONY : vhdp_context.cc.i
+
+vhdp_context.s: vhdp_context.cc.s
+.PHONY : vhdp_context.s
+
+# target to generate assembly for a file
+vhdp_context.cc.s:
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/vhdp_test.dir/build.make lm/src/CMakeFiles/vhdp_test.dir/vhdp_context.cc.s
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/lm.dir/build.make lm/src/CMakeFiles/lm.dir/vhdp_context.cc.s
+.PHONY : vhdp_context.cc.s
+
+vhdp_test.o: vhdp_test.cc.o
+.PHONY : vhdp_test.o
+
+# target to build an object file
+vhdp_test.cc.o:
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/vhdp_test.dir/build.make lm/src/CMakeFiles/vhdp_test.dir/vhdp_test.cc.o
+.PHONY : vhdp_test.cc.o
+
+vhdp_test.i: vhdp_test.cc.i
+.PHONY : vhdp_test.i
+
+# target to preprocess a source file
+vhdp_test.cc.i:
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/vhdp_test.dir/build.make lm/src/CMakeFiles/vhdp_test.dir/vhdp_test.cc.i
+.PHONY : vhdp_test.cc.i
+
+vhdp_test.s: vhdp_test.cc.s
+.PHONY : vhdp_test.s
+
+# target to generate assembly for a file
+vhdp_test.cc.s:
+	cd /mnt/d/Work/build/npbnlp && $(MAKE) $(MAKESILENT) -f lm/src/CMakeFiles/vhdp_test.dir/build.make lm/src/CMakeFiles/vhdp_test.dir/vhdp_test.cc.s
+.PHONY : vhdp_test.cc.s
+
 vpy.o: vpy.cc.o
 .PHONY : vpy.o
 
@@ -672,6 +773,7 @@ help:
 	@echo "... lm"
 	@echo "... lm_test"
 	@echo "... npy_test"
+	@echo "... vhdp_test"
 	@echo "... vpy_test"
 	@echo "... cache.o"
 	@echo "... cache.i"
@@ -712,6 +814,15 @@ help:
 	@echo "... test.o"
 	@echo "... test.i"
 	@echo "... test.s"
+	@echo "... vhdp.o"
+	@echo "... vhdp.i"
+	@echo "... vhdp.s"
+	@echo "... vhdp_context.o"
+	@echo "... vhdp_context.i"
+	@echo "... vhdp_context.s"
+	@echo "... vhdp_test.o"
+	@echo "... vhdp_test.i"
+	@echo "... vhdp_test.s"
 	@echo "... vpy.o"
 	@echo "... vpy.i"
 	@echo "... vpy.s"

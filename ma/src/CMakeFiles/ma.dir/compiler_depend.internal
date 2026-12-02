@@ -739,6 +739,7 @@ ma/src/CMakeFiles/ma.dir/lattice.cc.o
 ma/src/CMakeFiles/ma.dir/ma.cc.o
  /mnt/d/Work/build/npbnlp/ma/src/ma.cc
  /mnt/d/Work/build/npbnlp/io/include/chunk.h
+ /mnt/d/Work/build/npbnlp/io/include/cio.h
  /mnt/d/Work/build/npbnlp/io/include/io.h
  /mnt/d/Work/build/npbnlp/io/include/nio.h
  /mnt/d/Work/build/npbnlp/io/include/nsentence.h

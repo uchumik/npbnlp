@@ -737,6 +737,7 @@ ma/src/CMakeFiles/ma.dir/lattice.cc.o: ma/src/lattice.cc \
 
 ma/src/CMakeFiles/ma.dir/ma.cc.o: ma/src/ma.cc \
   io/include/chunk.h \
+  io/include/cio.h \
   io/include/io.h \
   io/include/nio.h \
   io/include/nsentence.h \
@@ -3146,6 +3147,8 @@ lm/include/context.h:
 io/include/util.h:
 
 io/include/sentence.h:
+
+io/include/cio.h:
 
 /usr/lib/gcc/x86_64-linux-gnu/13/include/stdint.h:
 
