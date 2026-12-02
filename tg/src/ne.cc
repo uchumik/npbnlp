@@ -401,7 +401,7 @@ int mcmc(nio& f, vector<nsentence>& corpus, vector<nsentence>& supervised) {
 				auto t = omp_get_thread_num();
 				if (j+t < (int)corpus.size()) {
 					try {
-						nsentence s = lm.sample(f, rd[j+t]);
+						nsentence s = lm.sample(f, rd[j+t], &corpus[rd[j+t]]);
 						corpus[rd[j+t]] = s;
 					} catch (const char *ex) {
 						cerr << ex << endl;
@@ -412,7 +412,7 @@ int mcmc(nio& f, vector<nsentence>& corpus, vector<nsentence>& supervised) {
 			for (auto t = 0; t < threads; ++t) {
 				if (j+t < (int)corpus.size()) {
 					try {
-						nsentence s = lm.sample(f, rd[j+t]);
+						nsentence s = lm.sample(f, rd[j+t], &corpus[rd[j+t]]);
 						corpus[rd[j+t]] = s;
 					} catch (const char *ex) {
 						cerr << ex << endl;
@@ -473,54 +473,47 @@ int parse(nio& f) {
 	return 0;
 }
 
+// BIO -> the segmentation nphsmm samples over. The chunks must TILE the
+// sentence: add() and remove() walk the class context by chunk position and read
+// the emission context out of the neighbouring chunks, so a sequence that covers
+// only the NE spans describes a different sentence than the one it was cut from.
+// Every O token therefore becomes its own length-1 chunk of class 1, and the NE
+// classes start at 2 (label_id). nphsmm has no O class of its own -- class 1 is
+// the one this gives it.
 int chunking(vector<vector<word> >& supervised, vector<vector<string> >& labels, vector<nsentence>& corpus) {
 	for (auto i = 0; i < (int)supervised.size(); ++i) {
-		int chunk_head = 0;
-		int chunk_len = 0;
-		int chunk_k = 0;
+		if (supervised[i].empty())
+			continue;
 		nsentence s;
-		for (auto j = 0; j < (int)supervised[i].size(); ++j) {
+		int n = (int)supervised[i].size();
+		int j = 0;
+		while (j < n) {
 			string& label = labels[i][j];
-			if (label[0] == 'B') {
+			if (label.size() > 2 && label[0] == 'B') {
 				string ne(label, 2, string::npos);
-				if (label_index.find(ne) == label_index.end()) {
+				if (label_index.find(ne) == label_index.end())
 					label_index[ne] = label_id++;
-				}
-				chunk_head = j;
-				chunk_len = 1;
-				chunk_k = label_index[ne];
-			} else if (label[0] == 'I') {
-				chunk_len++;
-			} else if (label[0] == 'O') {
-			//} else { // if (label[0] == 'O') {
-				//if (chunk_len > 0) {
-				if (chunk_len > 0 && chunk_k > 1) { // for partial annotation
-					chunk c(supervised[i], chunk_head, chunk_len);
-					c.k = chunk_k;
-					c.type = chunktype::get(c);
-					s.c.emplace_back(c);
-				}
-			/*
-				if (label_index.find(label) == label_index.end()) {
-					label_index[label] = label_id++;
-				}
-				*/
-				chunk_head = j;
-				chunk_len = 1;
-				chunk_k = 1;
-				//chunk_k = label_index[label];
+				int e = j;
+				while (e+1 < n && labels[i][e+1].size() > 2 && labels[i][e+1][0] == 'I')
+					++e;
+				chunk c(supervised[i], j, e-j+1);
+				c.k = label_index[ne];
+				c.type = chunktype::get(c);
+				s.c.emplace_back(c);
+				j = e+1;
+			} else {
+				chunk c(supervised[i], j, 1);
+				c.k = 1; // O
+				c.type = chunktype::get(c);
+				s.c.emplace_back(c);
+				++j;
 			}
 		}
-		chunk c(supervised[i], chunk_head, chunk_len);
-		c.k = chunk_k;
-		c.type = chunktype::get(c);
-		s.c.emplace_back(c);
 		s.n.resize(s.c.size()+1, 0);
 		corpus.emplace_back(s);
 	}
 	return 0;
 }
-
 int load_label(cio& file, vector<vector<word> >& corpus, vector<vector<string> >& labels) {
 	int size = file.chunk->size();
 	shared_ptr<wid> dic = wid::create();
@@ -592,18 +585,46 @@ int main(int argc, char **argv) {
 		read_param(argc, argv);
 		if (!train.empty()) {
 			io g(train.c_str());
+			// tokenize() loads wdic into the wid singleton, which overwrites the
+			// next id and reinserts the saved words at their saved ids. Indexing
+			// the labelled words before that handed them ids the load then gave
+			// to unrelated words, so the supervised chunks trained the class
+			// emissions against aliased word ids. Tokenize first, index the
+			// labelled words into the loaded dictionary, then re-save it so
+			// parse resolves the same surfaces to the same ids.
+			vector<sentence> ws;
+			tokenize(g, ws);
+			nio f(ws);
 			cio *p = NULL;
 			vector<vector<word> > words;
 			vector<vector<string> > labels;
 			if (!pretrain.empty()) {
 				p = new cio(pretrain.c_str());
 				load_label(*p, words, labels);
+				shared_ptr<wid> d = wid::create();
+				d->save(wdic.c_str());
 			}
 			vector<nsentence> supervised;
 			chunking(words, labels, supervised);
-			vector<sentence> ws;
-			tokenize(g, ws);
-			nio f(ws);
+			// -k sets the cap K and leaves the initial class count at its
+			// default (k = min(k, K)), so the count can come out too small for
+			// what the corpus actually uses. Two things constrain it:
+			//   class 1 is the O class -- init_corpus() and chunking() both
+			//   assign it, and _chunk / _word / _letter hold _k+1 entries, so
+			//   addressing index 1 needs k >= 1 whatever -k asked for;
+			//   a labelled set needs one class per NE type, ids running up to
+			//   label_id-1.
+			// label_id starts at 2, so asking for it unconditionally would claim
+			// labelled types that were never read.
+			int least = label_index.empty() ? 1 : label_id;
+			if (least > k) {
+				cerr << "[nphsmm] raising the class count to " << least
+					<< (label_index.empty() ? ": class 1 is the O class"
+								: " to cover the labelled NE types") << endl;
+				k = least;
+				if (K < k)
+					K = k;
+			}
 			vector<nsentence> corpus;
 			init_corpus(f, corpus);
 			//vector<nsentence> corpus(f.head.size()-1);
