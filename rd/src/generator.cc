@@ -1,5 +1,8 @@
 #include"seed.h"
 #include"generator.h"
+#ifdef _OPENMP
+#include<omp.h>
+#endif
 
 using namespace std;
 using namespace npbnlp;
@@ -20,41 +23,39 @@ void generator::reseed() {
 	if (_gn == nullptr)
 		_gn = shared_ptr<generator>(new generator);
 	else {
-		shared_ptr<seed> s = seed::create();
-#ifdef _OPENMP
-		int t = omp_get_num_procs();
-		_gn->_g = shared_ptr<sp>(new sp(t));
-		for (int i = 0; i < t; ++i)
-			(*_gn->_g)[i] = mt19937((*s)());
-#else
-		_gn->_g = shared_ptr<sp>(new mt19937((*s)()));
-#endif
+		_gn->_base = (*seed::create())();
+		_gn->_version.fetch_add(1, memory_order_release);
 	}
 }
 
 
-generator::generator() {
-	shared_ptr<seed> s = seed::create();
-#ifdef _OPENMP
-	// one engine per processor, not per omp_get_max_threads(): the array is
-	// sized once and indexed by omp_get_thread_num() afterwards, so a later
-	// omp_set_num_threads() above the value seen here would run off the end
-	int t = omp_get_num_procs();
-	_g = shared_ptr<sp>(new sp(t));
-	for (int i = 0; i < t; ++i)
-		(*_g)[i] = mt19937((*s)()); 
-#else
-	_g = shared_ptr<sp>(new mt19937((*s)()));
-#endif
+generator::generator(): _base(0), _version(0) {
+	_base = (*seed::create())();
+	_version.fetch_add(1, memory_order_release);
 }
 
 generator::~generator() {
 }
 
 generator::gen_t& generator::operator()() {
+	static thread_local gen_t engine;
+	static thread_local uint64_t initialized_version = 0;
+	uint64_t version = _version.load(memory_order_acquire);
+	if (initialized_version != version) {
+		lock_guard<mutex> lock(_mutex);
+		version = _version.load(memory_order_acquire);
+		unsigned int base = _base;
+		int tid = 0;
 #ifdef _OPENMP
-	return (*_g)[omp_get_thread_num()];
-#else
-	return (*_g);
+		tid = omp_get_thread_num();
 #endif
+		if (tid == 0)
+			engine.seed(base);
+		else {
+			seed_seq seq{base, static_cast<unsigned int>(tid)};
+			engine.seed(seq);
+		}
+		initialized_version = version;
+	}
+	return engine;
 }

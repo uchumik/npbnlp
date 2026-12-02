@@ -639,8 +639,6 @@ void hpyp::remove(chunk& c, context *h) {
 void hpyp::estimate(int iter) {
 	++lpb_generation;
 	_h->cleanup();
-	beta_distribution be;
-	gamma_dist gm;
 	shared_ptr<generator> g = generator::create();
 	for (int i = 0; i < iter; ++i) {
 		lock_guard<mutex> m(_mutex);
@@ -654,6 +652,8 @@ void hpyp::estimate(int iter) {
 #pragma omp parallel for
 #endif
 		for (int j = 0; j < _n; ++j) {
+			beta_distribution be;
+			gamma_dist gm;
 			gamma_dist::param_type param(_a+strength_a[j], 1./(_b-strength_b[j]));
 			gm.param(param);
 			(*_discount)[j] = be(_a+discount_a[j],_b+discount_b[j]);
