@@ -604,7 +604,7 @@ int hpy::load(const char *file) {
 
 double hpy::_lp(sentence& s, int i, int n) {
 	double lp = -log(_v); // base measure
-	if (n == 0 && _base) 
+	if (_base) 
 		//return _base->lp(s.wd(i));
 		return max(_H_,_base->lp(s.wd(i)));
 	else if (n == 0)
