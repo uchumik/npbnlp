@@ -499,7 +499,8 @@ sentence phsmm::_minfer(io& f, int i, bool best, sentence *cur) {
 		bool unk = false;
 		int pos = t;
 		for (int q = 0; q < nw; ++q) {
-			word& y = (state[2+q] > 0 && pos >= 0) ? l.wd(pos, state[2+q]) : l.wd(-1, 1);
+			int len = (q == 0) ? state[0] : state[1+q];
+			word& y = (len > 0 && pos >= 0) ? l.wd(pos, len) : l.wd(-1, 1);
 			const context *h = !unk ? ctx->find(y.id) : NULL;
 			ctx = h ? h : ctx;
 			unk = unk || !h;
