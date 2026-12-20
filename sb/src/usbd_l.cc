@@ -128,7 +128,7 @@ void usbd_l::set_hyper_cr(double c, double d) {
 		_D = d;
 	}
 	beta_distribution be;
-	_general_prior = be(_C, _D);
+	_cr_prior = be(_C, _D);
 }
 
 void usbd_l::set_hyper_punc(double e, double f) {
@@ -137,7 +137,7 @@ void usbd_l::set_hyper_punc(double e, double f) {
 		_F = f;
 	}
 	beta_distribution be;
-	_general_prior = be(_E, _F);
+	_pnc_prior = be(_E, _F);
 }
 
 void usbd_l::estimate_lm_hyper(int iter) {
