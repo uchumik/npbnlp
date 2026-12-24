@@ -2,6 +2,7 @@
 #include"util.h"
 #include<cstdlib>
 #include<cstdio>
+#include<fstream>
 #include<getopt.h>
 #include<iostream>
 #include<string>
@@ -42,7 +43,11 @@ int main(int argc, char **argv) {
 		}
 		if (test.empty()) throw "--parse is required";
 		cio input(test.c_str());
-		usbd_l bd(n, smoothing::frozen);
+		ifstream probe(model + ".lm", ios::binary);
+		char magic[8] = {0};
+		if (probe) probe.read(magic, 8);
+		bool is_csr = probe.gcount() == 8 && string(magic, 8) == "NPBCSRA1";
+		usbd_l bd(n, is_csr ? smoothing::csr : smoothing::frozen);
 		bd.load(model.c_str(), true);
 		for (auto i = 0; i < (int)input.chunk->size(); ++i) {
 			vector<int> boundaries;

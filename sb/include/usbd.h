@@ -13,6 +13,7 @@ namespace npbnlp {
 		kn,
 		hpy,
 		frozen
+		,csr
 	};
 
 	class usbd {

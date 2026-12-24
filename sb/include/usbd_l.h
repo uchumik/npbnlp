@@ -35,6 +35,7 @@ namespace npbnlp {
 			virtual void parse(io& f, std::vector<int>& b);
 		protected:
 			int _n;
+			bool _csr;
 			std::shared_ptr<dalm> _lm;
 			double _A;
 			double _B;

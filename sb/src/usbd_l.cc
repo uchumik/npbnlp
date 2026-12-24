@@ -2,6 +2,9 @@
 #include"kn.h"
 #include"hpy.h"
 #include"frozen_lm.h"
+#ifndef USBD_NO_CSR
+#include"csr_lm.h"
+#endif
 #include"beta.h"
 #include"rd.h"
 #include<random>
@@ -13,7 +16,7 @@ using namespace npbnlp;
 usbd_l::usbd_l():usbd_l(3, smoothing::hpy) {
 }
 
-usbd_l::usbd_l(int n, smoothing s):_n(n),_lm(nullptr), _A(1),_B(1),_C(9),_D(1),_E(9),_F(1) {
+usbd_l::usbd_l(int n, smoothing s):_n(n),_csr(s == smoothing::csr),_lm(nullptr), _A(1),_B(1),_C(9),_D(1),_E(9),_F(1) {
 	switch (s) {
 		case smoothing::kn:
 			_lm = shared_ptr<dalm>(new kn(_n));
@@ -24,6 +27,11 @@ usbd_l::usbd_l(int n, smoothing s):_n(n),_lm(nullptr), _A(1),_B(1),_C(9),_D(1),_
 		case smoothing::frozen:
 			_lm = shared_ptr<dalm>(new frozen_lm(_n));
 			break;
+		#ifndef USBD_NO_CSR
+		case smoothing::csr:
+			_lm = shared_ptr<dalm>(new csr_lm(_n));
+			break;
+		#endif
 		default:
 			break;
 	}
@@ -38,6 +46,7 @@ usbd_l::~usbd_l() {
 
 usbd_l::usbd_l(const usbd_l& d) {
 	_n = d._n;
+	_csr = d._csr;
 	_lm = d._lm;
 	_A = d._A;
 	_B = d._B;
@@ -56,6 +65,7 @@ usbd_l::usbd_l(const usbd_l& d) {
 
 usbd_l& usbd_l::operator=(const usbd_l& d) {
 	_n = d._n;
+	_csr = d._csr;
 	_lm = d._lm;
 	_A = d._A;
 	_B = d._B;

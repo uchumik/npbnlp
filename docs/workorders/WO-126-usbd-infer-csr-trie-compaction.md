@@ -251,6 +251,39 @@ WO-125の`usbd_pack`が報告した`source_nodes`(zhで35,241,556)と同じ単�
   場合は`uint32_t`にフォールバックする設計変更が必要になるため、**着手前に
   必ず確認すること**)。
 
+### 1.3 `usbd_l`/`usbd_infer`への統合(Phase A ステップ2で判明した欠落)
+
+Phase A ステップ1(変換ツール`usbd_pack`)実装後、推論側(`csr_lm`)を実装・検証した
+ところ、4言語全てでWO-125 baselineとbyte-exact一致しなかった。原因は2つ、
+いずれも**CSRフォーマット設計時に見落としていたusbd_l/HPYLM側の付随情報**だった:
+
+1. **`usbd_l::load(file)`が読む境界推定側ハイパーパラメータが欠落**:
+   `usbd_l::load`は`smoothing`の種類によらず、`file`から
+   `_n,_A,_B,_C,_D,_E,_F,_general_prior,_cr_prior,_pnc_prior,punc_size,_punc[]`
+   を順に読んでから`file+".lm"`を`_lm->load()`に渡す(`sb/src/usbd_l.cc`
+   720-762行目)。WO-125の`usbd_pack`はこれに対応するため、`output`
+   (渡された出力パスそのもの)に**元の`.model`ファイルをバイト単位でそのまま
+   コピーする**(`dest << source.rdbuf()`)ことでこの問題を回避している
+   (つまり`output`自体が元の`.model`と同一内容であり、実際のLM本体は
+   別途`output+".lm"`に書く)。**Phase Aのusbd_pack実装はこのコピーを
+   行わず、CSRブロブを直接`output`に書いていたため、境界推定側のパラメータが
+   既定値のままになっていた。**
+   → 修正: `usbd_pack`も同じ`input`→`output`丸ごとコピーを行い、CSRブロブは
+   `output + ".lm"`に書く。`usbd_l::load`はCSRでも特別扱いせず、全smoothing
+   共通の汎用パスを通す。
+2. **語彙サイズ`_v`の欠落**: `-log(_v)`(文脈長0時の一様分布確率)に使う`_v`は
+   `.model.lm`ヘッダに保存された実際の学習時語彙サイズ(`lm/src/hpy.cc`の
+   `hpy::save()`/`load()`、`_n`の次に書かれる)であり、密ランクID空間の大きさ
+   $M$とは**別の値**(一致する保証がない)。CSRフォーマットのヘッダに
+   この`V`を追加し、`csr_lm`は`$M$+1`のような代用値ではなく`V`そのものを
+   読んで使うこと。
+
+**この2点の発見により、CSRファイルのヘッダ形式にフィールドを1つ追加する
+(`V`)必要が生じたため、フォーマットバージョンを`1`から`2`へ上げる。**
+新ヘッダ: `magic[8]="NPBCSRA1", version(uint32)=2, V(uint32), M(uint32), N(uint32),
+P(uint32), rank_to_raw[M], first_child[N+1], sym[N], words(uint32),
+has_terminal[words](uint64), rank_dir[words+1](uint32), ペイロード`。
+
 ## 2. ペイロード: `(A_j,D_j)`と項目の可逆圧縮(Phase B)
 
 ### 2.1 `(A_j,D_j)`の辞書化
