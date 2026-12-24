@@ -7,6 +7,7 @@
 #include <cstring>
 #include <queue>
 #include <utility>
+#include <unordered_map>
 
 namespace npb {
 inline uint64_t double_bits(double x) { uint64_t b; std::memcpy(&b, &x, 8); return b; }
@@ -18,6 +19,8 @@ public:
 	std::vector<uint8_t> length;
 	std::vector<uint64_t> code;
 	unsigned max_length = 0;
+	std::vector<std::unordered_map<uint64_t,size_t>> decode_map;
+	void prepare_decode() { decode_map.assign(max_length+1,{});for(size_t i=0;i<symbols.size();++i)if(length[i])decode_map[length[i]].emplace(code[i],i); }
 	void build(const std::vector<std::pair<uint64_t,uint64_t>>& input) {
 		symbols.clear(); length.clear(); code.clear(); max_length = 0;
 		std::vector<std::pair<uint64_t,uint64_t>> f = input;
@@ -46,10 +49,11 @@ public:
 		std::sort(order.begin(),order.end(),[&](size_t a,size_t b){return length[a]!=length[b]?length[a]<length[b]:symbols[a]<symbols[b];});
 		code.assign(f.size(),0); uint64_t c=0; unsigned prev=length[order[0]];
 		for(size_t j=0;j<order.size();++j){size_t i=order[j]; if(j)c=(c+1) << (length[i]-prev); code[i]=c;prev=length[i];}
+		prepare_decode();
 	}
 	bool kraft_ok() const { if(symbols.size()<=1)return true; uint64_t sum=0; for(auto l:length){if(!l||l>12)return false;sum+=uint64_t(1)<<(12-l);} return sum<=(uint64_t(1)<<12); }
 	void encode(bit_writer& out, size_t i) const { if(i>=symbols.size())throw "Huffman index out of range"; if(length[i])out.put(code[i],length[i]); }
-	size_t decode(bit_reader& in) const { if(symbols.size()==1)return 0; uint64_t c=0; for(unsigned l=1;l<=max_length;++l){c=(c<<1)|in.get(1);for(size_t i=0;i<symbols.size();++i)if(length[i]==l&&code[i]==c)return i;} throw "invalid Huffman code"; }
+	size_t decode(bit_reader& in) const { if(symbols.size()==1)return 0; uint64_t c=0; for(unsigned l=1;l<=max_length;++l){c=(c<<1)|in.get(1);auto it=decode_map[l].find(c);if(it!=decode_map[l].end())return it->second;} throw "invalid Huffman code"; }
 };
 }
 #endif

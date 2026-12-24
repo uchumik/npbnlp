@@ -2,6 +2,7 @@
 #define NPBNLP_CSR_LM_H
 #include"dalm.h"
 #include"csr_trie.h"
+#include"csr_payload.h"
 #include<vector>
 #include<unordered_map>
 #include<memory>
@@ -25,8 +26,9 @@ namespace npbnlp {
 		int _n, _v;
 		csr_trie _trie;
 		std::unordered_map<uint32_t,uint16_t> _raw_to_rank;
-		std::vector<double> _A, _D;
-		std::vector<std::vector<std::pair<uint16_t,double>>> _items;
+		std::vector<npb::csr_payload> _payload;
+		std::vector<uint32_t> _level_payload_offset;
+		template<class Seq> double _lp_seq(Seq& s, int i, int n);
 		double _lp(word& w, int i, int n);
 		double _lp(sentence& s, int i, int n);
 	};
