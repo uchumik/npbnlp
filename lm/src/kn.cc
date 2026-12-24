@@ -214,7 +214,7 @@ int kn::save(const char *file) {
 	return 0;
 }
 
-int kn::load(const char *file) {
+int kn::load(const char *file, bool infer_only) {
 	FILE *fp = NULL;
 	if ((fp = fopen(file, "rb")) == NULL)
 		return 1;

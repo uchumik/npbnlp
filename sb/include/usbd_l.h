@@ -30,7 +30,7 @@ namespace npbnlp {
 			virtual void estimate_prior(cio& c, std::vector<std::vector<int> >& boundaries);
 			virtual void eval(cio& c, cio& t, std::vector<double>& score);
 			virtual void save(const char *file);
-			virtual void load(const char *file);
+			virtual void load(const char *file, bool infer_only = false);
 			virtual void sample(io& f, std::vector<int>& b);
 			virtual void parse(io& f, std::vector<int>& b);
 		protected:

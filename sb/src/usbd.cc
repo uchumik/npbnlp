@@ -103,9 +103,9 @@ void bd_wrap::save(const char *file) {
 		_d->save(file);
 }
 
-void bd_wrap::load(const char *file) {
+void bd_wrap::load(const char *file, bool infer_only) {
 	if (_d)
-		_d->load(file);
+		_d->load(file, infer_only);
 }
 
 void bd_wrap::sample(io& f, vector<int>& b) {

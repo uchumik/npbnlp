@@ -119,7 +119,7 @@ void usbd_w::set_hyper_cr(double c, double d) {
 		_D = d;
 	}
 	beta_distribution be;
-	_general_prior = be(_C, _D);
+	_cr_prior = be(_C, _D);
 }
 
 void usbd_w::set_hyper_punc(double e, double f) {
@@ -128,7 +128,7 @@ void usbd_w::set_hyper_punc(double e, double f) {
 		_F = f;
 	}
 	beta_distribution be;
-	_general_prior = be(_E, _F);
+	_pnc_prior = be(_E, _F);
 }
 
 void usbd_w::estimate_lm_hyper(int iter) {
@@ -333,7 +333,7 @@ void usbd_w::_sample(io& d, vector<int>& b, sentence& s) {
 		}
 		int l = 1+rd::ln_draw(table);
 		t -= l;
-		if (t > 0)
+		if (t >= 0)
 			b.emplace_back(s.w[t+1].head);
 	}
 	b.emplace_back(head);
@@ -411,7 +411,8 @@ void usbd_w::_parse(io& d, vector<int>& b, sentence& s) {
 			int e = min(j, _n-1);
 			double lp_bos = bos[t-j+1][b];
 			double lp_eos = eos[t+1][e];
-			double lp = cum[t]-cum[t-j+b+1]+alpha[t-j];
+			double lp = cum[t]-cum[t-j+b+1]+lp_bos+lp_eos;
+			dp[t][j-1].v = lp+alpha[t-j];
 		}
 	}
 	b.emplace_back(tail);
@@ -421,9 +422,9 @@ void usbd_w::_parse(io& d, vector<int>& b, sentence& s) {
 		for (int k = 0; k <= t; ++k) {
 			table.emplace_back(dp[t][k].v);
 		}
-		int l = 1+rd::ln_draw(table);
+		int l = 1+rd::best(table);
 		t -= l;
-		if (t > 0)
+		if (t >= 0)
 			b.emplace_back(s.w[t+1].head);
 	}
 	b.emplace_back(head);
@@ -477,7 +478,7 @@ void usbd_w::_bos(io& d, vector<vector<double> >& bos, sentence& s) {
 		int h = head;
 		int p = 0;
 		for (int n = 0; n < _n-1; ++n) {
-			if (i+n > size)
+			if (i+n >= size)
 				break;
 			while (ss.w[n].head > h)
 				h = d.head[++p];
@@ -504,6 +505,7 @@ void usbd_w::_bos(io& d, vector<vector<double> >& bos, sentence& s) {
 void usbd_w::_eos(io& d, vector<vector<double> >& eos, sentence& s) {
 	int head = d.head[0];
 	int size = s.size();
+	int tail = s.w[size-1].head+s.w[size-1].len;
 	double ln_gen_prior = log(_general_prior);
 	double ln_cr_prior = log(_cr_prior);
 	double ln_pnc_prior = log(_pnc_prior);
@@ -511,16 +513,17 @@ void usbd_w::_eos(io& d, vector<vector<double> >& eos, sentence& s) {
 	int p = 0;
 	for (int i = 0; i < size+1; ++i) {
 		eos.emplace_back(vector<double>());
+		int ihead = (i < size) ? s.w[i].head : tail;
 		while (i < size && s.w[i].head > h)
 			h = d.head[++p];
 		bool match = false;
-		if (s.w[i].head == h)
+		if (ihead == h)
 			match = true;
 		bool is_punct = false;
 		if (i > 0 && find(_punc.begin(),_punc.end(),s.w[i-1][s.w[i-1].len-1]) != _punc.end())
 			is_punct = true;
 		for (int n = 0; n < _n; ++n) {
-			sentence ss = _slice_sentence(s, s.w[max(0, i-_n)].head, s.w[i].head);
+			sentence ss = _slice_sentence(s, s.w[max(0, i-_n)].head, ihead);
 			double lp = _lm->lp(ss, n);
 			if (match) {
 				lp += ln_cr_prior;
@@ -666,7 +669,7 @@ void usbd_w::save(const char *file) {
 	fclose(fp);
 }
 
-void usbd_w::load(const char *file) {
+void usbd_w::load(const char *file, bool infer_only) {
 	FILE *fp = NULL;
 	if ((fp = fopen(file, "rb")) == NULL)
 		throw "failed to open file in usbd_w::load";
@@ -699,12 +702,12 @@ void usbd_w::load(const char *file) {
 			throw "failed to load _punc in usbd_w::load";
 		string lm(file);
 		lm += ".lm";
-		_lm->load(lm.c_str());
+		_lm->load(lm.c_str(), infer_only);
 		// kn does not nest a letter model; there is no base to read
 		if (_lm_base) {
 			string lm_base(file);
 			lm_base += "_base.lm";
-			_lm_base->load(lm_base.c_str());
+			_lm_base->load(lm_base.c_str(), infer_only);
 		}
 	} catch (const char *ex) {
 		throw ex;

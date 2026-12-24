@@ -11,7 +11,8 @@ namespace npbnlp {
 	};
 	enum class smoothing {
 		kn,
-		hpy
+		hpy,
+		frozen
 	};
 
 	class usbd {
@@ -32,7 +33,7 @@ namespace npbnlp {
 			virtual void estimate_lm_hyper(int iter) = 0;
 			virtual void estimate_prior(cio& c, std::vector<std::vector<int> >& boundaries) = 0;
 			virtual void save(const char *file) = 0;
-			virtual void load(const char *file) = 0;
+			virtual void load(const char *file, bool infer_only = false) = 0;
 			virtual void sample(io& f, std::vector<int>& b) = 0;
 			virtual void parse(io& f, std::vector<int>& b) = 0;
 			virtual void eval(cio& target, cio& correct, std::vector<double>& c) = 0;
@@ -61,7 +62,7 @@ namespace npbnlp {
 			virtual void parse(io& f, std::vector<int>& b);
 			virtual void eval(cio& target, cio& correct, std::vector<double>& c);
 			virtual void save(const char *file);
-			virtual void load(const char *file);
+			virtual void load(const char *file, bool infer_only = false);
 		protected:
 			std::shared_ptr<usbd> _d; // detector
 	};

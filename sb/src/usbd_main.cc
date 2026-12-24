@@ -436,7 +436,7 @@ void parse() {
 	if (!bd.create(n, type)) {
 		throw "failed to create detector";
 	}
-	bd.load(model.c_str());
+	bd.load(model.c_str(), true);
 	if (f_set_default_prior)
 		bd.set_general_prior(default_prior);
 	if (f_set_cr_prior)

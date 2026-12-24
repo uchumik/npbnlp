@@ -570,7 +570,7 @@ int hpy::save(const char *file) {
 	return 0;
 }
 
-int hpy::load(const char *file) {
+int hpy::load(const char *file, bool infer_only) {
 	FILE *fp = NULL;
 	if ((fp = fopen(file, "rb")) == NULL)
 		return 1;
@@ -597,7 +597,10 @@ int hpy::load(const char *file) {
 	string nz(file);
 	nz += ".nz";
 	//_nc->load(nc.c_str(), arrangement::val_reader, arrangement::key_reader);
-	_nz->load(nz.c_str(), restaurant::val_reader, restaurant::key_reader);
+	if (infer_only)
+		_nz->load(nz.c_str(), restaurant::val_reader_compact, restaurant::key_reader);
+	else
+		_nz->load(nz.c_str(), restaurant::val_reader, restaurant::key_reader);
 
 	return 0;
 }

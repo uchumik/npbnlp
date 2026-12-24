@@ -139,7 +139,7 @@ namespace npbnlp {
 			void estimate(int iter){};
 			void set_discount(double d);
 			int save(const char *file);
-			int load(const char *file);
+			int load(const char *file, bool infer_only = false);
 			void set_base(dalm *b);
 		protected:
 			int _n;

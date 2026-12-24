@@ -17,7 +17,7 @@ namespace npbnlp {
 			virtual bool remove(sentence& s) = 0;
 			virtual void estimate(int iter) = 0;
 			virtual int save(const char *file) = 0;
-			virtual int load(const char *file) = 0;
+			virtual int load(const char *file, bool infer_only = false) = 0;
 			virtual void set_base(dalm *base) = 0;
 	};
 }

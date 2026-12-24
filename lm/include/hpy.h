@@ -4,6 +4,7 @@
 #include"dalm.h"
 #include"sda.h"
 #include<memory>
+#include<unordered_map>
 namespace npbnlp {
 	class arrangement {
 		public:
@@ -27,6 +28,28 @@ namespace npbnlp {
 				fread(&size, sizeof(int), 1, fp);
 				a.table->resize(size);
 				fread(&(*a.table)[0], sizeof(int), size, fp);
+			}
+			// inference-only reader: _lp() only ever calls a.table->size() for
+			// scoring, never the per-table contents (needed by add()/remove() only,
+			// which --parse never calls). Skip the per-table ints in the file and
+			// point a.table at a shared, pooled stub vector of the right length
+			// instead of allocating a fresh one per word.
+			static std::shared_ptr<std::vector<int> >& table_stub(int size) {
+				static std::unordered_map<int, std::shared_ptr<std::vector<int> > > pool;
+				auto it = pool.find(size);
+				if (it == pool.end()) {
+					it = pool.emplace(size, std::shared_ptr<std::vector<int> >(new std::vector<int>(size))).first;
+				}
+				return it->second;
+			}
+			static void val_reader_compact(arrangement& a, FILE *fp) {
+				fread(&a.n, sizeof(int), 1, fp);
+				fread(&a.customer, sizeof(long), 1, fp);
+				int size = 0;
+				fread(&size, sizeof(int), 1, fp);
+				if (size)
+					fseek(fp, (long)size*sizeof(int), SEEK_CUR);
+				a.table = table_stub(size);
 			}
 			arrangement();
 			arrangement(int n);
@@ -75,6 +98,23 @@ namespace npbnlp {
 					(*r.arrangements)[k] = a;
 				}
 			}
+			// inference-only: see arrangement::val_reader_compact.
+			static void val_reader_compact(restaurant& r, FILE *fp) {
+				fread(&r.n, sizeof(int), 1, fp);
+				fread(&r.table, sizeof(int), 1, fp);
+				fread(&r.customer, sizeof(long), 1, fp);
+				fread(&r.stop, sizeof(int), 1, fp);
+				fread(&r.pass, sizeof(int), 1, fp);
+				int size = 0;
+				fread(&size, sizeof(int), 1, fp);
+				for (auto i = 0; i < size; ++i) {
+					unsigned int k;
+					arrangement a;
+					arrangement::key_reader(k, fp);
+					arrangement::val_reader_compact(a, fp);
+					(*r.arrangements)[k] = a;
+				}
+			}
 			restaurant();
 			restaurant(int n);
 			virtual ~restaurant();
@@ -110,7 +150,7 @@ namespace npbnlp {
 			void estimate(int iter);
 			void gibbs(int iter);
 			int save(const char *file);
-			int load(const char *file);
+			int load(const char *file, bool infer_only = false);
 		protected:
 			using base_corpus = std::unordered_map<int, std::vector<word> >;
 			int _n;
