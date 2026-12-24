@@ -1,152 +1,133 @@
-#include"frozen_restaurant.h"
-#include"hpy.h"
-#include"sda.h"
+#include"csr_trie.h"
+#include"dense_id_table.h"
 #include<algorithm>
 #include<chrono>
+#include<cstdint>
+#include<cstdio>
+#include<cstring>
 #include<fstream>
 #include<iostream>
+#include<limits>
+#include<queue>
+#include<unordered_map>
 #include<sys/resource.h>
-#include<string>
+#include<unistd.h>
 using namespace std;
 using namespace npbnlp;
 
-static vector<double> *discounts = nullptr;
-static vector<double> *strengths = nullptr;
+struct raw_item { uint32_t key; int32_t n; int64_t customer; int32_t tables; };
+struct raw_restaurant { int32_t n, tables; int64_t customer; int32_t stop, pass; vector<raw_item> items; };
+struct da_file {
+	int32_t nid, head, tail, listsize;
+	vector<int32_t> base, check;
+	vector<raw_restaurant> values;
+	vector<uint32_t> code_to_raw;
+};
+struct out_payload { double A, D; vector<pair<uint16_t,double> > items; };
 
-static void convert_restaurant(frozen_restaurant& out, FILE *fp) {
-	int n = -1, tables = 0, stop = 0, pass = 0, size = 0;
-	long customers = 0;
-	if (fread(&n, sizeof(int), 1, fp) != 1 || fread(&tables, sizeof(int), 1, fp) != 1 || fread(&customers, sizeof(long), 1, fp) != 1 || fread(&stop, sizeof(int), 1, fp) != 1 || fread(&pass, sizeof(int), 1, fp) != 1 || fread(&size, sizeof(int), 1, fp) != 1)
-		throw "failed to read source restaurant";
-	out.n = n;
-	if (n < 0) return;
-	if (n >= (int)discounts->size() || n >= (int)strengths->size()) throw "restaurant depth exceeds HPYLM hyperparameters";
-	out.A = (*strengths)[n] + (*discounts)[n] * tables;
-	out.D = (*strengths)[n] + customers;
-	for (int i = 0; i < size; ++i) {
-		unsigned int key = 0;
-		int anum = 0, table_size = 0;
-		long customer = 0;
-		if (fread(&key, sizeof(unsigned int), 1, fp) != 1 || fread(&anum, sizeof(int), 1, fp) != 1 || fread(&customer, sizeof(long), 1, fp) != 1 || fread(&table_size, sizeof(int), 1, fp) != 1)
-			throw "failed to read source arrangement";
-		if (table_size < 0 || fseek(fp, (long)table_size*sizeof(int), SEEK_CUR) != 0) throw "failed to skip source table data";
-		out.items.emplace_back(key, (double)customer - (*discounts)[n] * table_size);
+static void need(bool ok, const char *message) { if (!ok) throw message; }
+template<class T> static T read_one(FILE *fp, const char *message) { T v; need(fread(&v, sizeof(T), 1, fp) == 1, message); return v; }
+template<class T> static void write_one(ofstream& out, const T& v) { out.write((const char*)&v, sizeof(T)); need((bool)out, "failed to write CSR model"); }
+static void read_bytes(FILE *fp, void *p, size_t n, const char *message) { if (n) need(fread(p, 1, n, fp) == n, message); }
+static void skip_bytes(FILE *fp, uint64_t n) {
+	while (n) { size_t step = (size_t)min<uint64_t>(n, 1u<<30); need(fseek(fp, (long)step, SEEK_CUR) == 0, "failed to skip serialized table"); n -= step; }
+}
+static da_file read_da(const string& path) {
+	FILE *fp = fopen(path.c_str(), "rb"); need(fp != nullptr, "failed to open source DA file");
+	try {
+		char magic[8]; read_bytes(fp, magic, 8, "failed to read DA magic"); need(memcmp(magic, "DA2E2I32", 8) == 0, "invalid DA magic");
+		int32_t version = read_one<int32_t>(fp, "failed to read DA version"); need(version == 1, "unsupported DA version");
+		da_file d;
+		d.nid=read_one<int32_t>(fp,"failed to read DA nid"); d.head=read_one<int32_t>(fp,"failed to read DA head"); d.tail=read_one<int32_t>(fp,"failed to read DA tail"); d.listsize=read_one<int32_t>(fp,"failed to read DA listsize");
+		int32_t bs=read_one<int32_t>(fp,"failed to read base size"); need(bs>0,"invalid base size"); d.base.resize((size_t)bs); read_bytes(fp,d.base.data(),(size_t)bs*4,"failed to read base array");
+		int32_t cs=read_one<int32_t>(fp,"failed to read check size"); need(cs>0,"invalid check size"); d.check.resize((size_t)cs); read_bytes(fp,d.check.data(),(size_t)cs*4,"failed to read check array");
+		int32_t es=read_one<int32_t>(fp,"failed to read erased size"); need(es>=0,"invalid erased size"); if(es) skip_bytes(fp,(uint64_t)es*4);
+		int32_t vs=read_one<int32_t>(fp,"failed to read value size"); need(vs>=0,"invalid value size"); d.values.resize((size_t)vs);
+		for (int32_t i=0;i<vs;++i) {
+			auto& r=d.values[(size_t)i]; r.n=read_one<int32_t>(fp,"failed to read restaurant depth"); r.tables=read_one<int32_t>(fp,"failed to read restaurant tables"); r.customer=read_one<int64_t>(fp,"failed to read restaurant customers"); r.stop=read_one<int32_t>(fp,"failed to read restaurant stop"); r.pass=read_one<int32_t>(fp,"failed to read restaurant pass");
+			int32_t size=read_one<int32_t>(fp,"failed to read restaurant item count"); need(size>=0,"invalid restaurant item count"); r.items.resize((size_t)size);
+			for (int32_t j=0;j<size;++j) { auto& a=r.items[(size_t)j]; a.key=read_one<uint32_t>(fp,"failed to read item key"); a.n=read_one<int32_t>(fp,"failed to read item depth"); a.customer=read_one<int64_t>(fp,"failed to read item customers"); a.tables=read_one<int32_t>(fp,"failed to read item table count"); need(a.tables>=0,"invalid item table count"); skip_bytes(fp,(uint64_t)a.tables*4); }
+		}
+		int32_t c_id=read_one<int32_t>(fp,"failed to read code id"); int32_t codes=read_one<int32_t>(fp,"failed to read code count"); need(c_id>=2&&codes>=0,"invalid code table header"); d.code_to_raw.assign((size_t)c_id,0);
+		for(int32_t i=0;i<codes;++i){uint32_t raw=read_one<uint32_t>(fp,"failed to read code key"); int32_t id=read_one<int32_t>(fp,"failed to read code value"); need(id>=1&&id<c_id,"invalid symbol code id"); if(id>=2)d.code_to_raw[(size_t)id]=raw;}
+		need(fgetc(fp)==EOF,"trailing bytes in source DA file"); fclose(fp); return d;
+	} catch (...) { fclose(fp); throw; }
+}
+static int32_t terminal_value(const da_file& d, int32_t node) {
+	if(node<0||(size_t)node>=d.base.size()) return -1;
+	int64_t child=(int64_t)d.base[(size_t)node]+1;
+	if(child>=0&&(size_t)child<d.check.size()&&d.check[(size_t)child]==node&&d.base[(size_t)child]<0) return -d.base[(size_t)child];
+	return -1;
+}
+struct decoded_edge { uint32_t raw; int32_t target; uint32_t code; };
+static vector<decoded_edge> logical_children(const da_file& d, int32_t parent, const vector<uint32_t>& offsets, const vector<int32_t>& children) {
+	vector<decoded_edge> result;
+	auto continuation=[&](auto&& self,int32_t node,uint32_t code,int remaining)->void{
+		for(uint32_t p=offsets[(size_t)node];p<offsets[(size_t)node+1];++p){int32_t next=children[p];int64_t e=(int64_t)next-d.base[(size_t)node];if(e==1)continue;need(e>=2&&e<=257,"invalid DA continuation edge");uint32_t byte=(uint32_t)(e-2);need(byte<=255,"invalid DA continuation byte");uint32_t value=(code<<8)|byte;if(remaining==1){need(value>=2&&value<d.code_to_raw.size(),"decoded DA code has no symbol mapping");result.push_back({d.code_to_raw[value],next,value});}else self(self,next,value,remaining-1);}
+	};
+	for(uint32_t p=offsets[(size_t)parent];p<offsets[(size_t)parent+1];++p){
+		int32_t n=children[p]; int64_t edge=(int64_t)n-d.base[(size_t)parent]; if(edge==1) continue; need(edge>=2,"invalid DA edge value");
+		uint32_t b=(uint32_t)(edge-2), code=0; int bytes=1;
+		if(b<0x80){code=b;}
+		else if(b<0xc0){bytes=2;code=b&0x3f;}
+		else if(b<0xe0){bytes=3;code=b&0x1f;}
+		else if(b<0xf0){bytes=4;code=b&0x0f;}
+		else throw "invalid DA UTF byte prefix";
+		if(bytes==1){need(code>=2&&code<d.code_to_raw.size(),"decoded DA code has no symbol mapping");result.push_back({d.code_to_raw[code],n,code});}
+		else continuation(continuation,n,code,bytes-1);
 	}
-	stable_sort(out.items.begin(), out.items.end(), [](const auto& a, const auto& b){ return a.first < b.first; });
+	return result;
+}
+static void write_exact(ofstream& out,const void *p,size_t n){out.write((const char*)p,(streamsize)n);need((bool)out,"failed to write CSR model");}
+static void second_pass_check(const string& path,const da_file& original){
+	FILE *fp=fopen(path.c_str(),"rb");need(fp!=nullptr,"failed to reopen source DA file");
+	try{
+		char magic[8];read_bytes(fp,magic,8,"failed second DA magic");need(memcmp(magic,"DA2E2I32",8)==0,"second DA magic mismatch"); int32_t version=read_one<int32_t>(fp,"failed second version");need(version==1,"second DA version mismatch");
+		for(int i=0;i<4;++i)(void)read_one<int32_t>(fp,"failed second header");
+		int32_t bs=read_one<int32_t>(fp,"failed second base size");need(bs==(int32_t)original.base.size(),"second base size mismatch"); vector<int32_t> base((size_t)bs);read_bytes(fp,base.data(),(size_t)bs*4,"failed second base");need(base==original.base,"second base mismatch");
+		int32_t cs=read_one<int32_t>(fp,"failed second check size");need(cs==(int32_t)original.check.size(),"second check size mismatch");vector<int32_t> check((size_t)cs);read_bytes(fp,check.data(),(size_t)cs*4,"failed second check");need(check==original.check,"second check mismatch");
+		int32_t es=read_one<int32_t>(fp,"failed second erased size");need(es>=0,"invalid second erased size");if(es)skip_bytes(fp,(uint64_t)es*4);
+		int32_t vs=read_one<int32_t>(fp,"failed second value size");need(vs==(int32_t)original.values.size(),"second value size mismatch");
+		for(int32_t i=0;i<vs;++i){const auto& x=original.values[(size_t)i];int32_t n=read_one<int32_t>(fp,"second restaurant n"),t=read_one<int32_t>(fp,"second restaurant table");int64_t c=read_one<int64_t>(fp,"second restaurant customer");int32_t s=read_one<int32_t>(fp,"second restaurant stop"),p=read_one<int32_t>(fp,"second restaurant pass"),z=read_one<int32_t>(fp,"second item count");need(n==x.n&&t==x.tables&&c==x.customer&&s==x.stop&&p==x.pass&&z==(int32_t)x.items.size(),"restaurant reread mismatch");for(int32_t j=0;j<z;++j){uint32_t key=read_one<uint32_t>(fp,"second key");int32_t an=read_one<int32_t>(fp,"second item n");int64_t ac=read_one<int64_t>(fp,"second item customer");int32_t at=read_one<int32_t>(fp,"second item tables");const auto& a=x.items[(size_t)j];need(key==a.key&&an==a.n&&ac==a.customer&&at==a.tables,"restaurant item reread mismatch");skip_bytes(fp,(uint64_t)at*4);}}
+		int32_t cid=read_one<int32_t>(fp,"second code id"),codes=read_one<int32_t>(fp,"second code count");need(cid==(int32_t)original.code_to_raw.size()&&codes>=0,"second code table mismatch");vector<uint32_t> inverse((size_t)cid,0);for(int32_t i=0;i<codes;++i){uint32_t raw=read_one<uint32_t>(fp,"second code key");int32_t id=read_one<int32_t>(fp,"second code value");need(id>=1&&id<cid,"second code id invalid");if(id>=2)inverse[(size_t)id]=raw;}need(inverse==original.code_to_raw,"second code mapping mismatch");need(fgetc(fp)==EOF,"second read has trailing data");fclose(fp);
+	}catch(...){fclose(fp);throw;}
 }
 
-class frozen_sda : public sda<frozen_restaurant> {
-	public:
-		frozen_sda():sda<frozen_restaurant>(0) {}
-		vector<long> leaf_nodes() {
-			vector<long> leaves(_value.size(), -1);
-			for (long i = 1; i < (long)_base.size(); ++i)
-				if (_base[i] < 0 && _check[i] >= 0) {
-					long id = -_base[i];
-					if (id >= 0 && id < (long)leaves.size()) leaves[id] = i;
-				}
-			return leaves;
+int main(int argc,char **argv){
+	if(argc!=3){cerr<<"usage: usbd_pack <input.model> <output.csr>"<<endl;return 1;}
+	auto started=chrono::steady_clock::now();
+	try{
+		string input=argv[1],output=argv[2],lm_path=input+".lm",nz_path=lm_path+".nz";
+		FILE *hp=fopen(lm_path.c_str(),"rb");need(hp!=nullptr,"failed to open source HPYLM");
+		(void)read_one<int32_t>(hp,"failed to read order");(void)read_one<int32_t>(hp,"failed to read vocab");int32_t ds=read_one<int32_t>(hp,"failed to read discount size");need(ds>=0,"invalid discount size");vector<double> discount((size_t)ds);read_bytes(hp,discount.data(),(size_t)ds*sizeof(double),"failed to read discounts");int32_t ss=read_one<int32_t>(hp,"failed to read strength size");need(ss>=0,"invalid strength size");vector<double> strength((size_t)ss);read_bytes(hp,strength.data(),(size_t)ss*sizeof(double),"failed to read strengths");fclose(hp);
+		da_file d=read_da(nz_path);
+		vector<int32_t> parent_of(d.check.size(),-1);for(size_t i=1;i<d.check.size();++i)if(d.check[i]>=0)parent_of[i]=d.check[i];
+		vector<uint32_t> counts(d.check.size(),0);for(size_t i=1;i<parent_of.size();++i)if(parent_of[i]>=0){need((size_t)parent_of[i]<counts.size(),"DA parent out of range");++counts[(size_t)parent_of[i]];}
+		vector<uint32_t> offsets(counts.size()+1,0);for(size_t i=0;i<counts.size();++i)offsets[i+1]=offsets[i]+counts[i];vector<int32_t> children(offsets.back());vector<uint32_t> cursor(offsets.begin(),offsets.end()-1);for(size_t i=1;i<parent_of.size();++i)if(parent_of[i]>=0)children[cursor[(size_t)parent_of[i]]++]=(int32_t)i;
+		unordered_map<uint32_t,uint64_t> freq;freq.reserve(32768);auto count_raw=[&](uint32_t raw){++freq[raw];};
+		csr_trie trie;vector<int32_t> physical(1,0);trie.sym.push_back(0);trie.first_child.push_back(1);
+		for(size_t i=0;i<physical.size();++i){int32_t node=physical[i];int32_t rid=terminal_value(d,node);if(rid>=0){need((size_t)rid<d.values.size(),"DA terminal value out of range");const auto& r=d.values[(size_t)rid];if(r.n>=0){need((size_t)r.n<discount.size()&&(size_t)r.n<strength.size(),"restaurant depth exceeds HPYLM hyperparameters");for(const auto& a:r.items)count_raw(a.key);}}
+			auto edges=logical_children(d,node,offsets,children);for(const auto& e:edges)count_raw(e.raw);sort(edges.begin(),edges.end(),[](const auto&a,const auto&b){return a.raw<b.raw;});
+			vector<pair<uint32_t,int32_t> > ordered;ordered.reserve(edges.size());for(const auto& e:edges)ordered.emplace_back(e.raw,e.target);
+			for(const auto& e:ordered){need(physical.size()<UINT32_MAX,"CSR trie exceeds uint32_t");physical.push_back(e.second);trie.sym.push_back(0);}
+			trie.first_child.push_back((uint32_t)physical.size());
 		}
-		int computed_depth(long id, const vector<long>& leaves) {
-			long leaf = leaves[id];
-			if (leaf < 0) return -1;
-			vector<long> path;
-			long p = leaf;
-			while (p != 0) {
-				path.push_back(p);
-				p = _check[p];
-				if (p < 0 || p >= (long)_base.size()) return -1;
-			}
-			int depth = 0;
-		int remaining = 0;
-			for (auto it = path.rbegin(); it != path.rend(); ++it) {
-				long parent = _check[*it];
-				long edge = *it - _base[parent];
-				if (remaining > 0) {
-					--remaining;
-				} else if (edge != 1) {
-					++depth;
-					int first = (int)edge - 2;
-					if (first >= 0x80 && first < 0xc0) remaining = 1;
-					else if (first >= 0xc0 && first < 0xe0) remaining = 2;
-					else if (first >= 0xe0 && first < 0xf0) remaining = 3;
-				}
-			}
-			return depth;
-		}
-		int max_code() { return _c.id(); }
-};
-
-int main(int argc, char **argv) {
-	if (argc != 3) {
-		cerr << "usage: usbd_pack <input.model> <output.frozen>" << endl;
-		return 1;
-	}
-	auto started = chrono::steady_clock::now();
-	try {
-		string input = argv[1], output = argv[2];
-		ifstream source(input, ios::binary);
-		ofstream dest(output, ios::binary | ios::trunc);
-		if (!source || !dest) throw "failed to open model files";
-		dest << source.rdbuf();
-		if (!source.eof() && source.fail()) throw "failed to copy usbd model";
-		source.close(); dest.close();
-		string lm_path = input + ".lm", nz_path = lm_path + ".nz";
-		FILE *fp = fopen(lm_path.c_str(), "rb");
-		if (!fp) throw "failed to open source HPYLM";
-		int n = 0, v = 0, dsz = 0, ssz = 0;
-		if (fread(&n, sizeof(int), 1, fp) != 1 || fread(&v, sizeof(int), 1, fp) != 1 || fread(&dsz, sizeof(int), 1, fp) != 1) throw "failed to read source HPYLM header";
-		vector<double> discount(dsz), strength;
-		if (dsz && fread(discount.data(), sizeof(double), dsz, fp) != (size_t)dsz) throw "failed to read discounts";
-		if (fread(&ssz, sizeof(int), 1, fp) != 1) throw "failed to read strengths size";
-		strength.resize(ssz);
-		if (ssz && fread(strength.data(), sizeof(double), ssz, fp) != (size_t)ssz) throw "failed to read strengths";
-		fclose(fp);
-		int outer_n = 0;
-		fp = fopen(input.c_str(), "rb");
-		if (!fp || fread(&outer_n, sizeof(int), 1, fp) != 1) throw "failed to read usbd model order";
-		fclose(fp);
-		if (outer_n != n) throw "usbd and HPYLM orders differ";
-		discounts = &discount; strengths = &strength;
-		sda<restaurant> source_da(3);
-		if (source_da.load(nz_path.c_str(), restaurant::val_reader_compact, restaurant::key_reader) != 0) throw "failed to load source restaurant DA";
-		long source_nodes = 0, source_items = 0;
-		for (long id = 1; id < source_da.end()-source_da.begin(); ++id) {
-			if (source_da.is_erased(id)) continue;
-			auto& r = source_da.val(id);
-			if (r.n < 0) continue;
-			++source_nodes;
-			source_items += r.arrangements->size();
-		}
-		frozen_sda frozen;
-		if (frozen.load(nz_path.c_str(), convert_restaurant, frozen_restaurant::key_reader) != 0) throw "failed to load source restaurant DA";
-		if (source_da.end()-source_da.begin() != frozen.end()-frozen.begin()) throw "source and frozen DA value counts differ";
-		long nodes = 0, items = 0;
-		auto leaves = frozen.leaf_nodes();
-		for (long id = 0; id < frozen.end()-frozen.begin(); ++id) {
-			if (id == 0 || frozen.is_erased(id)) continue;
-			auto& r = frozen.val(id);
-			if (r.n < 0) continue;
-			++nodes; items += r.items.size();
-			int actual = frozen.computed_depth(id, leaves);
-			if (actual != r.n) {
-				cerr << "depth assertion failed: id=" << id << " restaurant.n=" << r.n << " traversal=" << actual << endl;
-				exit(1);
-			}
-		}
-		string out_nz = output + ".lm.nz";
-		if (frozen.save(out_nz.c_str(), frozen_restaurant::val_writer, frozen_restaurant::key_writer) != 0) throw "failed to save frozen DA";
-		string out_lm = output + ".lm";
-		fp = fopen(out_lm.c_str(), "wb");
-		if (!fp || fwrite(&n, sizeof(int), 1, fp) != 1 || fwrite(&v, sizeof(int), 1, fp) != 1) throw "failed to save frozen HPYLM header";
-		fclose(fp);
-		struct rusage usage;
-		getrusage(RUSAGE_SELF, &usage);
-		auto elapsed = chrono::duration<double>(chrono::steady_clock::now()-started).count();
-		cerr << "source_nodes=" << source_nodes << " frozen_nodes=" << nodes << " source_items=" << source_items << " frozen_items=" << items << " depth_assert_violations=0 elapsed_seconds=" << elapsed << " peak_rss_kb=" << usage.ru_maxrss << endl;
-	} catch (const char *e) {
-		cerr << e << endl;
-		return 1;
-	}
+		vector<pair<uint32_t,uint64_t> > frequencies;frequencies.reserve(freq.size());for(const auto& x:freq)frequencies.push_back(x);dense_id_table ids;ids.build(frequencies);
+		physical.assign(1,0);trie.first_child.assign(1,1);trie.sym.assign(1,0);
+		for(size_t i=0;i<physical.size();++i){auto edges=logical_children(d,physical[i],offsets,children);sort(edges.begin(),edges.end(),[&](const auto&a,const auto&b){return ids.dense(a.raw)<ids.dense(b.raw);});for(const auto&e:edges){need(ids.dense(e.raw)!=dense_id_table::missing,"missing dense edge rank");need(physical.size()<UINT32_MAX,"CSR trie exceeds uint32_t");physical.push_back(e.target);trie.sym.push_back(ids.dense(e.raw));}trie.first_child.push_back((uint32_t)physical.size());}
+		vector<uint32_t> bfs_first=move(trie.first_child);vector<uint16_t> bfs_sym=move(trie.sym);trie.allocate(physical.size());trie.first_child=move(bfs_first);trie.sym=move(bfs_sym);
+		for(size_t i=0;i<physical.size();++i){int32_t rid=terminal_value(d,physical[i]);if(rid>=0&&d.values[(size_t)rid].n>=0)trie.set_terminal((uint32_t)i);}
+		trie.build_rank();trie.validate();
+		uint32_t terminal_count=trie.rank_dir.back();vector<out_payload> payloads;payloads.reserve(terminal_count);
+		for(size_t i=0;i<physical.size();++i)if(trie.terminal((uint32_t)i)){int32_t rid=terminal_value(d,physical[i]);const auto&r=d.values[(size_t)rid];out_payload p;p.A=strength[(size_t)r.n]+discount[(size_t)r.n]*r.tables;p.D=strength[(size_t)r.n]+r.customer;for(const auto&a:r.items){uint16_t rank=ids.dense(a.key);need(rank!=dense_id_table::missing,"missing dense item rank");p.items.emplace_back(rank,(double)a.customer-discount[(size_t)r.n]*a.tables);}sort(p.items.begin(),p.items.end(),[](const auto&a,const auto&b){return a.first<b.first;});payloads.push_back(move(p));}
+		second_pass_check(nz_path,d);
+		uint64_t mismatches=0;uint32_t payload_i=0;vector<int32_t> phys_to_check=physical;
+		for(size_t i=0;i<physical.size();++i){int32_t node=phys_to_check[i];auto edges=logical_children(d,node,offsets,children);sort(edges.begin(),edges.end(),[&](const auto&a,const auto&b){return ids.dense(a.raw)<ids.dense(b.raw);});uint32_t lo=trie.first_child[i],hi=trie.first_child[i+1];if(edges.size()!=hi-lo){++mismatches;continue;}for(size_t j=0;j<edges.size();++j){uint32_t child=lo+(uint32_t)j;if(ids.rank_to_raw[trie.sym[child]]!=edges[j].raw||physical[child]!=edges[j].target)++mismatches;}
+			int32_t rid=terminal_value(d,node);bool expected=rid>=0&&d.values[(size_t)rid].n>=0;if(expected!=trie.terminal((uint32_t)i)){++mismatches;continue;}if(expected){const auto&r=d.values[(size_t)rid];const auto&p=payloads[payload_i++];double A=strength[(size_t)r.n]+discount[(size_t)r.n]*r.tables,D=strength[(size_t)r.n]+r.customer;if(memcmp(&A,&p.A,8)||memcmp(&D,&p.D,8)||p.items.size()!=r.items.size())++mismatches;else{vector<pair<uint16_t,double> > expected_items;for(const auto&a:r.items)expected_items.emplace_back(ids.dense(a.key),(double)a.customer-discount[(size_t)r.n]*a.tables);sort(expected_items.begin(),expected_items.end(),[](const auto&a,const auto&b){return a.first<b.first;});for(size_t k=0;k<expected_items.size();++k)if(expected_items[k].first!=p.items[k].first||memcmp(&expected_items[k].second,&p.items[k].second,8)){++mismatches;break;}}}}
+		need(payload_i==payloads.size(),"payload verification count mismatch");if(mismatches){cerr<<"self_validation_mismatches="<<mismatches<<endl;throw "CSR self-validation failed";}
+		string tmp=output+".tmp."+to_string((long)getpid());ofstream out(tmp,ios::binary|ios::trunc);need((bool)out,"failed to open CSR output");const char magic[8]={'N','P','B','C','S','R','A','1'};uint32_t version=1,M=(uint32_t)ids.rank_to_raw.size(),N=(uint32_t)trie.size(),P=terminal_count;write_exact(out,magic,8);write_one(out,version);write_one(out,M);write_one(out,N);write_one(out,P);write_exact(out,ids.rank_to_raw.data(),(size_t)M*4);write_exact(out,trie.first_child.data(),((size_t)N+1)*4);write_exact(out,trie.sym.data(),(size_t)N*2);uint32_t words=(uint32_t)trie.has_terminal.size();write_one(out,words);write_exact(out,trie.has_terminal.data(),(size_t)words*8);write_exact(out,trie.rank_dir.data(),trie.rank_dir.size()*4);for(const auto&p:payloads){write_one(out,p.A);write_one(out,p.D);uint32_t count=(uint32_t)p.items.size();write_one(out,count);for(const auto&x:p.items){write_one(out,x.first);write_one(out,x.second);}}out.close();need((bool)out,"failed to finalize CSR output");need(rename(tmp.c_str(),output.c_str())==0,"failed to publish CSR output");
+		struct rusage usage;getrusage(RUSAGE_SELF,&usage);auto elapsed=chrono::duration<double>(chrono::steady_clock::now()-started).count();cerr<<"csr_nodes="<<N<<" terminals="<<P<<" dense_ids="<<M<<" self_validation_mismatches=0 output="<<output<<" elapsed_seconds="<<elapsed<<" peak_rss_kb="<<usage.ru_maxrss<<endl;
+		if(N>1){auto root_edges=logical_children(d,0,offsets,children);sort(root_edges.begin(),root_edges.end(),[](const auto&a,const auto&b){return a.code<b.code;});cerr<<"root_one_byte_raw_after_reserved=";size_t shown=0;for(const auto&e:root_edges)if(e.code>=5&&e.code<128&&shown<10){cerr<<(shown==0?"":" ,")<<e.raw;++shown;}cerr<<endl;}
+	}catch(const char*e){cerr<<e<<endl;return 1;}catch(const exception&e){cerr<<e.what()<<endl;return 1;}
 	return 0;
 }
