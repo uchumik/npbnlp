@@ -41,7 +41,7 @@ public:
 		uint32_t n=count();ad_dict_.resize(n);for(auto&x:ad_dict_){uint64_t a,d;get(a);get(d);x={bits_double(a),bits_double(d)};}n=count();direct_values_.resize(n);for(auto&x:direct_values_)get(x);n=count();tail_values_.resize(n);for(auto&x:tail_values_)get(x);
 		n=count();uint32_t ml;get(ml);huff_.symbols.resize(n);huff_.length.resize(n);huff_.code.resize(n);for(size_t i=0;i<n;++i){get(huff_.symbols[i]);get(huff_.length[i]);get(huff_.code[i]);}huff_.max_length=ml;if(!huff_.kraft_ok())throw "invalid CSR Huffman lengths";huff_.prepare_decode();
 		get(k_ad_);get(tail_bits_);get(bit_length_);uint64_t nw;get(nw);if(nw>((bit_length_+63)/64+1)||nw<((bit_length_+63)/64))throw "invalid CSR payload bit size";stream_.resize((size_t)nw);in.read((char*)stream_.data(),(std::streamsize)(nw*8));if(!in)throw "truncated CSR payload bits";
-		n=count();records_.resize(n);for(auto&r:records_){get(r.offset);get(r.ad_rank);get(r.n);get(r.k_rank);uint32_t nb=count();if(nb!=(r.n?(r.n+31)/32:0))throw "invalid CSR block count";r.blocks.resize(nb);for(auto&b:r.blocks){get(b.first_rank);get(b.offset);get(b.values_offset);}if(r.ad_rank>=ad_dict_.size()||r.offset>bit_length_)throw "invalid CSR record index";}
+		n=count();records_.resize(n);for(auto&r:records_){get(r.offset);get(r.ad_rank);get(r.n);get(r.k_rank);uint32_t nb=count();uint32_t expected=(r.n>32)?(uint32_t)(1+(uint64_t)(r.n-1)/32):0;if(nb!=expected)throw "invalid CSR block count";r.blocks.resize(nb);for(auto&b:r.blocks){get(b.first_rank);get(b.offset);get(b.values_offset);}if(r.ad_rank>=ad_dict_.size()||r.offset>bit_length_)throw "invalid CSR record index";}
 	}
 	uint64_t bit_length() const { return bit_length_; }
 	const std::vector<uint64_t>& words() const { return stream_; }
@@ -73,7 +73,7 @@ public:
 					else {prev=r.items[b].rank;for(size_t j=1;j<m;++j){eg_write(out,uint64_t(r.items[b+j].rank-prev-1),ix.k_rank);prev=r.items[b+j].rank;}}
 					bi.values_offset=out.bits-data_start;
 					for(size_t j=0;j<m;++j){uint64_t v=double_bits(r.items[b+j].value);auto di=direct_index.find(v);size_t sym;if(di!=direct_index.end())sym=di->second;else {auto ti=tail_index.find(v);if(ti==tail_index.end())throw "missing value symbol";sym=direct_values_.size();}huff_.encode(out,sym);if(sym==direct_values_.size()&&!tail_values_.empty())out.put(tail_index.at(v),tail_bits_);}
-					ix.blocks.push_back(bi);
+					if(ix.n>32)ix.blocks.push_back(bi);
 				}
 			}
 			records_.push_back(std::move(ix));
@@ -84,6 +84,7 @@ public:
 	csr_found find(uint32_t local,uint16_t rank) const {
 		if(local>=records_.size())throw "record index out of range";const auto&ix=records_[local];if(!ix.n)return {false,0};
 		uint64_t data=ix.offset;bit_reader head(stream_.data(),bit_length_,ix.offset);eg_read(head,k_ad_);eg_read(head,0);head.get(5);data=head.pos;
+		if(ix.blocks.empty()){bit_reader rd(stream_.data(),bit_length_,data);uint16_t cur=rd.get(16);size_t match=cur==rank?0:SIZE_MAX;if(cur>rank)return {false,0};for(size_t j=1;j<ix.n;++j){cur=uint16_t(cur+1+eg_read(rd,ix.k_rank));if(match==SIZE_MAX&&cur==rank)match=j;if(match==SIZE_MAX&&cur>rank)return {false,0};}if(match==SIZE_MAX)return {false,0};bit_reader vr(stream_.data(),bit_length_,rd.pos);for(size_t z=0;z<match;++z)skip_value(vr);return {true,read_value(vr)};}
 		auto it=std::upper_bound(ix.blocks.begin(),ix.blocks.end(),rank,[](uint16_t r,const block_index&b){return r<b.first_rank;});if(it==ix.blocks.begin())return {false,0};--it;
 		size_t b=it-ix.blocks.begin(), start=b*32,m=std::min<uint32_t>(32,ix.n-start);bit_reader rd(stream_.data(),bit_length_,data+it->offset);uint16_t cur;
 		if(b==0)cur=rd.get(16);else cur=it->first_rank;
@@ -91,7 +92,7 @@ public:
 		for(size_t j=1;j<m;++j){cur=uint16_t(cur+1+eg_read(rd,ix.k_rank));if(cur==rank){uint64_t value_pos=data+it->values_offset;bit_reader vr(stream_.data(),bit_length_,value_pos);for(size_t z=0;z<j;++z)skip_value(vr);return {true,read_value(vr)};}if(cur>rank)return {false,0};}
 		return {false,0};
 	}
-	std::vector<csr_item> decode_items(uint32_t local) const {if(local>=records_.size())throw "record index out of range";const auto&ix=records_[local];if(!ix.n)return {};uint64_t data=ix.offset;bit_reader head(stream_.data(),bit_length_);head.seek(data);eg_read(head,k_ad_);eg_read(head,0);head.get(5);data=head.pos;std::vector<csr_item> out;out.reserve(ix.n);for(size_t b=0;b<ix.blocks.size();++b){size_t start=b*32,m=std::min<size_t>(32,ix.n-start);std::vector<uint16_t> ranks(m);bit_reader rr(stream_.data(),bit_length_,data+ix.blocks[b].offset);uint16_t cur;if(b==0){cur=rr.get(16);ranks[0]=cur;}else{cur=ix.blocks[b].first_rank;ranks[0]=cur;}for(size_t j=1;j<m;++j){cur=uint16_t(cur+1+eg_read(rr,ix.k_rank));ranks[j]=cur;}bit_reader vr(stream_.data(),bit_length_,data+ix.blocks[b].values_offset);for(size_t j=0;j<m;++j)out.push_back({ranks[j],bits_double(read_value_bits(vr))});}return out;}
+	std::vector<csr_item> decode_items(uint32_t local) const {if(local>=records_.size())throw "record index out of range";const auto&ix=records_[local];if(!ix.n)return {};uint64_t data=ix.offset;bit_reader head(stream_.data(),bit_length_);head.seek(data);eg_read(head,k_ad_);eg_read(head,0);head.get(5);data=head.pos;std::vector<csr_item> out;out.reserve(ix.n);if(ix.blocks.empty()){bit_reader rr(stream_.data(),bit_length_,data);std::vector<uint16_t> ranks(ix.n);ranks[0]=rr.get(16);for(size_t j=1;j<ix.n;++j)ranks[j]=uint16_t(ranks[j-1]+1+eg_read(rr,ix.k_rank));bit_reader vr(stream_.data(),bit_length_,rr.pos);for(size_t j=0;j<ix.n;++j)out.push_back({ranks[j],bits_double(read_value_bits(vr))});return out;}for(size_t b=0;b<ix.blocks.size();++b){size_t start=b*32,m=std::min<size_t>(32,ix.n-start);std::vector<uint16_t> ranks(m);bit_reader rr(stream_.data(),bit_length_,data+ix.blocks[b].offset);uint16_t cur;if(b==0){cur=rr.get(16);ranks[0]=cur;}else{cur=ix.blocks[b].first_rank;ranks[0]=cur;}for(size_t j=1;j<m;++j){cur=uint16_t(cur+1+eg_read(rr,ix.k_rank));ranks[j]=cur;}bit_reader vr(stream_.data(),bit_length_,data+ix.blocks[b].values_offset);for(size_t j=0;j<m;++j)out.push_back({ranks[j],bits_double(read_value_bits(vr))});}return out;}
 private:
 	uint64_t read_value_bits(bit_reader&rd) const {size_t s=huff_.decode(rd);if(s<direct_values_.size())return direct_values_[s];if(tail_values_.empty())throw "invalid escape symbol";return tail_values_.at(rd.get(tail_bits_));}
 	double read_value(bit_reader&rd) const {return bits_double(read_value_bits(rd));}
