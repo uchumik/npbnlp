@@ -142,8 +142,8 @@ void usbd_l::estimate_prior(cio& corpus, vector<vector<int> >& boundaries) {
 
 void usbd_l::add(io& d, vector<int>& head) {
 	int size = head.size()-1;
-	int rd[size] = {0};
-	rd::shuffle(rd, size);
+	vector<int> rd(size, 0);
+	rd::shuffle(rd.data(), size);
 	for (auto i = 0; i < size; ++i) {
 		int h = head[rd[i]];
 		int t = head[rd[i]+1];
