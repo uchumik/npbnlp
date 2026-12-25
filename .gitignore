@@ -89,6 +89,9 @@ Testing/
 /sb/src/pcc
 /sb/src/sbd
 /sb/src/usbd
+/sb/src/usbd_pack
+/sb/src/usbd_infer
+/sb/src/csr_payload_test
 /tg/src/ch
 /tg/src/ghmm
 /tg/src/ne
