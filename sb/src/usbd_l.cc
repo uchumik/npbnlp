@@ -1,6 +1,7 @@
 #include"usbd_l.h"
 #include"kn.h"
 #include"hpy.h"
+#include"csr_lm.h"
 #include"beta.h"
 #include"rd.h"
 #include<random>
@@ -19,6 +20,9 @@ usbd_l::usbd_l(int n, smoothing s):_n(n),_lm(nullptr), _A(1),_B(1),_C(9),_D(1),_
 			break;
 		case smoothing::hpy:
 			_lm = shared_ptr<dalm>(new hpy(_n));
+			break;
+		case smoothing::csr:
+			_lm = shared_ptr<dalm>(new csr_lm(_n));
 			break;
 		default:
 			break;
