@@ -220,8 +220,8 @@ void usbd_l::_estimate_punc_prior(cio& corpus, vector<vector<int> >& boundaries)
 void usbd_l::pretrain(io& f, int iter) {
 	int size = f.head.size() - 1;
 	for (auto i = 0; i < iter; ++i) {
-		int rd[size] = {0};
-		rd::shuffle(rd, size);
+		vector<int> rd(size, 0);
+		rd::shuffle(rd.data(), size);
 		for (auto j = 0; j < size; ++j) {
 			int head = f.head[rd[j]];
 			int tail = f.head[rd[j]+1];
@@ -315,7 +315,7 @@ void usbd_l::_sample(io& f, vector<int>& b) {
 		}
 		int l = 1+rd::ln_draw(table);
 		t -= l;
-		if (t > 0)
+		if (t >= 0)
 			b.emplace_back(head+t+1);
 	}
 	b.emplace_back(head);
@@ -398,7 +398,7 @@ void usbd_l::_parse(io& f, vector<int>& b) {
 		}
 		int l = 1+rd::best(table);
 		t -= l;
-		if (t > 0)
+		if (t >= 0)
 			b.emplace_back(head+t+1);
 	}
 	b.emplace_back(head);

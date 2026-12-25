@@ -232,8 +232,8 @@ void usbd_w::remove(io& d, vector<int>& head) {
 void usbd_w::pretrain(io& d, int iter) {
 	int size = d.head.size()-1;
 	for (auto i = 0; i < iter; ++i) {
-		int rd[size] = {0};
-		rd::shuffle(rd, size);
+		vector<int> rd(size, 0);
+		rd::shuffle(rd.data(), size);
 		for (auto j = 0; j < size; ++j) {
 			int h = d.head[rd[j]];
 			int t = d.head[rd[j]+1];
@@ -333,7 +333,7 @@ void usbd_w::_sample(io& d, vector<int>& b, sentence& s) {
 		}
 		int l = 1+rd::ln_draw(table);
 		t -= l;
-		if (t > 0)
+		if (t >= 0)
 			b.emplace_back(s.w[t+1].head);
 	}
 	b.emplace_back(head);
@@ -411,7 +411,8 @@ void usbd_w::_parse(io& d, vector<int>& b, sentence& s) {
 			int e = min(j, _n-1);
 			double lp_bos = bos[t-j+1][b];
 			double lp_eos = eos[t+1][e];
-			double lp = cum[t]-cum[t-j+b+1]+alpha[t-j];
+			double lp = cum[t]-cum[t-j+b+1]+lp_bos+lp_eos;
+			dp[t][j-1].v = lp+alpha[t-j];
 		}
 	}
 	b.emplace_back(tail);
@@ -421,9 +422,9 @@ void usbd_w::_parse(io& d, vector<int>& b, sentence& s) {
 		for (int k = 0; k <= t; ++k) {
 			table.emplace_back(dp[t][k].v);
 		}
-		int l = 1+rd::ln_draw(table);
+		int l = 1+rd::best(table);
 		t -= l;
-		if (t > 0)
+		if (t >= 0)
 			b.emplace_back(s.w[t+1].head);
 	}
 	b.emplace_back(head);
@@ -477,7 +478,7 @@ void usbd_w::_bos(io& d, vector<vector<double> >& bos, sentence& s) {
 		int h = head;
 		int p = 0;
 		for (int n = 0; n < _n-1; ++n) {
-			if (i+n > size)
+			if (i+n >= size)
 				break;
 			while (ss.w[n].head > h)
 				h = d.head[++p];
@@ -504,6 +505,7 @@ void usbd_w::_bos(io& d, vector<vector<double> >& bos, sentence& s) {
 void usbd_w::_eos(io& d, vector<vector<double> >& eos, sentence& s) {
 	int head = d.head[0];
 	int size = s.size();
+	int tail = s.w[size-1].head+s.w[size-1].len;
 	double ln_gen_prior = log(_general_prior);
 	double ln_cr_prior = log(_cr_prior);
 	double ln_pnc_prior = log(_pnc_prior);
@@ -511,16 +513,17 @@ void usbd_w::_eos(io& d, vector<vector<double> >& eos, sentence& s) {
 	int p = 0;
 	for (int i = 0; i < size+1; ++i) {
 		eos.emplace_back(vector<double>());
+		int ihead = (i < size) ? s.w[i].head : tail;
 		while (i < size && s.w[i].head > h)
 			h = d.head[++p];
 		bool match = false;
-		if (s.w[i].head == h)
+		if (ihead == h)
 			match = true;
 		bool is_punct = false;
 		if (i > 0 && find(_punc.begin(),_punc.end(),s.w[i-1][s.w[i-1].len-1]) != _punc.end())
 			is_punct = true;
 		for (int n = 0; n < _n; ++n) {
-			sentence ss = _slice_sentence(s, s.w[max(0, i-_n)].head, s.w[i].head);
+			sentence ss = _slice_sentence(s, s.w[max(0, i-_n)].head, ihead);
 			double lp = _lm->lp(ss, n);
 			if (match) {
 				lp += ln_cr_prior;
