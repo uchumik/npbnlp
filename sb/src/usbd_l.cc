@@ -278,8 +278,14 @@ void usbd_l::sample(io& d, vector<int>& b) {
 	}
 }
 
+// Forward filtering backward sampling in O(T).
+// A_marg[k] = log p(first k letters, summed over segmentations), A_marg[0] = 0.
+// For length j >= L = n-1 the score of a sentence [s,t] separates into A(s)+B(t):
+//   A(s) = A_marg[s]+bos[s][n-2]-cum[s+n-2],  B(t) = cum[t]+eos[t+1][n-1],
+// so Rarr[s] = log sum_{s'<=s} exp A(s') gives the mass of every long sentence at once.
+// Backward: draw among the short lengths and the long mass as a whole; if long is drawn,
+// scan s downward and stop at s with probability exp(A(s)-Rarr[s]).
 void usbd_l::_sample(io& f, vector<int>& b) {
-	vt dp;
 	vector<double> cum;
 	vector<vector<double> > bos;
 	vector<vector<double> > eos;
@@ -290,30 +296,71 @@ void usbd_l::_sample(io& f, vector<int>& b) {
 	int head = f.head[0];
 	int tail = f.head[size];
 	int len = tail-head;
-	unordered_map<int, double> alpha;
+	int L = max(1, _n-1);
+	vector<double> A_marg(len+1, 0.0);
+	int nlong = max(0, len-L+1);
+	vector<double> Aarr(nlong), Rarr(nlong);
 	for (int t = 0; t < len; ++t) {
-		double a = 0;
-		for (int l = 0; l < t; ++l) {
-			a = math::lse(a, dp[t-1][l].v, (l==0));
+		int bnum = t+1;
+		if (bnum >= L) {
+			int s_new = bnum-L;
+			double a_s = A_marg[s_new]+bos[s_new][_n-2]-cum[s_new+_n-2];
+			Aarr[s_new] = a_s;
+			Rarr[s_new] = (s_new == 0) ? a_s : math::lse(Rarr[s_new-1], a_s);
 		}
-		alpha[t-1] = a;
-		for (int j = 1; j <= t+1; ++j) {
-			int b = min(j-1, _n-2);
+		double acc = 0;
+		bool first = true;
+		int jmax = min(bnum, L-1);
+		for (int j = 1; j <= jmax; ++j) {
+			int s = t-j+1;
+			int bb = min(j-1, _n-2);
 			int e = min(j, _n-1);
-			double lp_bos = bos[t-j+1][b];
-			double lp_eos = eos[t+1][e];
-			double lp = cum[t]-cum[t-j+b+1]+lp_bos+lp_eos;
-			dp[t][j-1].v = lp+alpha[t-j];
+			double lp = cum[t]-cum[s+bb]+bos[s][bb]+eos[t+1][e];
+			acc = math::lse(acc, lp+A_marg[s], first);
+			first = false;
 		}
+		if (bnum >= L) {
+			int s_max = bnum-L;
+			double Bt = cum[t]+eos[t+1][_n-1];
+			acc = math::lse(acc, Bt+Rarr[s_max], first);
+			first = false;
+		}
+		A_marg[t+1] = acc;
 	}
 	b.emplace_back(tail);
 	int t = len-1;
+	uniform u;
 	while (t >= 0) {
+		int bnum = t+1;
+		int jmax = min(bnum, L-1);
 		vector<double> table;
-		for (int k = 0; k <= t; ++k) {
-			table.emplace_back(dp[t][k].v);
+		for (int j = 1; j <= jmax; ++j) {
+			int s = t-j+1;
+			int bb = min(j-1, _n-2);
+			int e = min(j, _n-1);
+			double lp = cum[t]-cum[s+bb]+bos[s][bb]+eos[t+1][e];
+			table.emplace_back(lp+A_marg[s]);
 		}
-		int l = 1+rd::ln_draw(table);
+		int s_max = -1;
+		if (bnum >= L) {
+			s_max = bnum-L;
+			double Bt = cum[t]+eos[t+1][_n-1];
+			table.emplace_back(Bt+Rarr[s_max]);
+		}
+		int idx = (table.size() == 1) ? 0 : rd::ln_draw(table);
+		int l;
+		if (s_max >= 0 && idx == (int)table.size()-1) {
+			int p = s_max;
+			while (p > 0) {
+				double thresh = Aarr[p]-Rarr[p];
+				if (log(u(0,1)) < thresh)
+					break;
+				--p;
+			}
+			l = t-p+1;
+		} else {
+			l = idx+1;
+		}
 		t -= l;
 		if (t >= 0)
 			b.emplace_back(head+t+1);
@@ -361,8 +408,10 @@ void usbd_l::parse(io& d, vector<int>& b) {
 	}
 }
 
+// Same forward pass as _sample; backward takes the best length instead of drawing one.
+// The best long sentence comes from the running maximum Marr/argM of A(s), not from the sum Rarr.
+// Ties go to the shorter sentence.
 void usbd_l::_parse(io& f, vector<int>& b) {
-	vt dp;
 	vector<double> cum;
 	vector<vector<double> > bos;
 	vector<vector<double> > eos;
@@ -373,31 +422,73 @@ void usbd_l::_parse(io& f, vector<int>& b) {
 	int head = f.head[0];
 	int tail = f.head[size];
 	int len = tail-head;
-	unordered_map<int, double> alpha;
+	int L = max(1, _n-1);
+	vector<double> A_marg(len+1, 0.0);
+	int nlong = max(0, len-L+1);
+	vector<double> Aarr(nlong), Rarr(nlong), Marr(nlong);
+	vector<int> argM(nlong);
 	for (int t = 0; t < len; ++t) {
-		double a = 0;
-		for (int l = 0; l < t; ++l) {
-			a = math::lse(a, dp[t-1][l].v, (l==0));
+		int bnum = t+1;
+		if (bnum >= L) {
+			int s_new = bnum-L;
+			double a_s = A_marg[s_new]+bos[s_new][_n-2]-cum[s_new+_n-2];
+			Aarr[s_new] = a_s;
+			Rarr[s_new] = (s_new == 0) ? a_s : math::lse(Rarr[s_new-1], a_s);
+			if (s_new == 0 || a_s >= Marr[s_new-1]) {
+				Marr[s_new] = a_s;
+				argM[s_new] = s_new;
+			} else {
+				Marr[s_new] = Marr[s_new-1];
+				argM[s_new] = argM[s_new-1];
+			}
 		}
-		alpha[t-1] = a;
-		for (int j = 1; j <= t+1; ++j) {
-			int b = min(j-1, _n-2);
+		double acc = 0;
+		bool first = true;
+		int jmax = min(bnum, L-1);
+		for (int j = 1; j <= jmax; ++j) {
+			int s = t-j+1;
+			int bb = min(j-1, _n-2);
 			int e = min(j, _n-1);
-			double lp_bos = bos[t-j+1][b];
-			double lp_eos = eos[t+1][e];
-			double lp = cum[t]-cum[t-j+b+1]+lp_bos+lp_eos;
-			dp[t][j-1].v = lp+alpha[t-j];
+			double lp = cum[t]-cum[s+bb]+bos[s][bb]+eos[t+1][e];
+			acc = math::lse(acc, lp+A_marg[s], first);
+			first = false;
 		}
+		if (bnum >= L) {
+			int s_max = bnum-L;
+			double Bt = cum[t]+eos[t+1][_n-1];
+			acc = math::lse(acc, Bt+Rarr[s_max], first);
+			first = false;
+		}
+		A_marg[t+1] = acc;
 	}
 	b.emplace_back(tail);
 	int t = len-1;
 	while (t >= 0) {
-		vector<double> table;
-		for (int k = 0; k <= t; ++k) {
-			table.emplace_back(dp[t][k].v);
+		int bnum = t+1;
+		int jmax = min(bnum, L-1);
+		double bestv = -INFINITY;
+		int bestj = 1;
+		for (int j = 1; j <= jmax; ++j) {
+			int s = t-j+1;
+			int bb = min(j-1, _n-2);
+			int e = min(j, _n-1);
+			double lp = cum[t]-cum[s+bb]+bos[s][bb]+eos[t+1][e];
+			double v = lp+A_marg[s];
+			if (v > bestv) {
+				bestv = v;
+				bestj = j;
+			}
 		}
-		int l = 1+rd::best(table);
-		t -= l;
+		if (bnum >= L) {
+			int s_max = bnum-L;
+			double Bt = cum[t]+eos[t+1][_n-1];
+			double longv = Bt+Marr[s_max];
+			if (longv > bestv) {
+				bestv = longv;
+				bestj = t-argM[s_max]+1;
+			}
+		}
+		t -= bestj;
 		if (t >= 0)
 			b.emplace_back(head+t+1);
 	}
