@@ -54,8 +54,8 @@ public:
 		for(const auto&r:records){++ad_freq[{double_bits(r.a),double_bits(r.d)}]; for(const auto&i:r.items)++val_freq[double_bits(i.value)];}
 		std::vector<std::pair<std::pair<uint64_t,uint64_t>,uint64_t>> ads(ad_freq.begin(),ad_freq.end());
 		std::sort(ads.begin(),ads.end(),[](auto a,auto b){return a.second!=b.second?a.second>b.second:a.first<b.first;});
-		std::vector<uint64_t> ad_ranks;for(auto x:ads){ad_dict_.push_back({bits_double(x.first.first),bits_double(x.first.second)});ad_ranks.push_back(x.second);}
-		k_ad_=eg_best_k(ad_ranks);
+		std::vector<uint64_t> ad_counts;for(auto x:ads){ad_dict_.push_back({bits_double(x.first.first),bits_double(x.first.second)});ad_counts.push_back(x.second);}
+		k_ad_=eg_best_k_ranks(ad_counts);
 		std::vector<std::pair<uint64_t,uint64_t>> vals(val_freq.begin(),val_freq.end());
 		std::sort(vals.begin(),vals.end(),[](auto a,auto b){return a.second!=b.second?a.second>b.second:a.first<b.first;});
 		if(vals.size()<=1023){for(auto x:vals)direct_values_.push_back(x.first);}

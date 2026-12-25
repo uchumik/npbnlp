@@ -18,7 +18,9 @@ int csr_lm::load(const char *file) {
 	_trie.allocate(N);in.read((char*)_trie.first_child.data(),((size_t)N+1)*4);in.read((char*)_trie.sym.data(),(size_t)N*2);uint32_t words;get(words);if(words!=(N+63)/64)throw "invalid CSR terminal bit count";in.read((char*)_trie.has_terminal.data(),(streamsize)words*8);in.read((char*)_trie.rank_dir.data(),((size_t)words+1)*4);if(!in)throw "truncated CSR trie";_trie.validate();if(_trie.rank_dir.back()!=P)throw "invalid CSR payload count";
 	uint32_t L;get(L);if(L>UINT32_MAX/4)throw "invalid CSR level count";_level_payload_offset.resize((size_t)L+1);for(auto&x:_level_payload_offset)get(x);if(_level_payload_offset.empty()||_level_payload_offset.front()!=0||_level_payload_offset.back()!=P)throw "invalid CSR level payload offsets";for(size_t i=1;i<_level_payload_offset.size();++i)if(_level_payload_offset[i]<_level_payload_offset[i-1])throw "nonmonotonic CSR level payload offsets";
 	_payload.resize(L);for(size_t i=0;i<L;++i){_payload[i].read(in);if(_payload[i].size()!=_level_payload_offset[i+1]-_level_payload_offset[i])throw "CSR level payload count mismatch";}
-	_raw_to_rank.clear();_raw_to_rank.reserve(M);for(uint32_t i=0;i<M;++i)_raw_to_rank.emplace(rank_to_raw[i],(uint16_t)i);_v=(int)V;return 0;
+	_raw_to_rank.clear();_raw_to_rank.reserve(M);for(uint32_t i=0;i<M;++i)_raw_to_rank.emplace(rank_to_raw[i],(uint16_t)i);_v=(int)V;
+	// contexts are 0..n-1 symbols long, so the number of levels is the order
+	_n=(int)L;return 0;
 }
 
 template<class Seq> double csr_lm::_lp_seq(Seq& s,int i,int n){

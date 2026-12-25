@@ -45,6 +45,17 @@ inline uint64_t eg_cost(uint64_t x, unsigned k) {
 	while (q >>= 1) ++lg;
 	return uint64_t(2) * lg + 1 + k;
 }
+// k minimizing sum_i freq[i]*eg_cost(i, k), for ranks i = 0, 1, ...
+inline unsigned eg_best_k_ranks(const std::vector<uint64_t>& freq) {
+	unsigned best = 0;
+	double best_cost = 0;
+	for (unsigned k = 0; k < 64; ++k) {
+		double cost = 0;
+		for (size_t i = 0; i < freq.size(); ++i) cost += (double)freq[i] * eg_cost(i, k);
+		if (k == 0 || cost < best_cost) best_cost = cost, best = k;
+	}
+	return best;
+}
 inline unsigned eg_best_k(const std::vector<uint64_t>& values) {
 	if (values.empty()) return 0;
 	unsigned best = 0;
