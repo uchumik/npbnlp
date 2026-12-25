@@ -2,9 +2,7 @@
 #include"kn.h"
 #include"hpy.h"
 #include"frozen_lm.h"
-#ifndef USBD_NO_CSR
 #include"csr_lm.h"
-#endif
 #include"beta.h"
 #include"rd.h"
 #include<random>
@@ -27,11 +25,9 @@ usbd_l::usbd_l(int n, smoothing s):_n(n),_csr(s == smoothing::csr),_lm(nullptr),
 		case smoothing::frozen:
 			_lm = shared_ptr<dalm>(new frozen_lm(_n));
 			break;
-		#ifndef USBD_NO_CSR
 		case smoothing::csr:
 			_lm = shared_ptr<dalm>(new csr_lm(_n));
 			break;
-		#endif
 		default:
 			break;
 	}
@@ -234,8 +230,8 @@ void usbd_l::_estimate_punc_prior(cio& corpus, vector<vector<int> >& boundaries)
 void usbd_l::pretrain(io& f, int iter) {
 	int size = f.head.size() - 1;
 	for (auto i = 0; i < iter; ++i) {
-		int rd[size] = {0};
-		rd::shuffle(rd, size);
+		vector<int> rd(size, 0);
+		rd::shuffle(rd.data(), size);
 		for (auto j = 0; j < size; ++j) {
 			int head = f.head[rd[j]];
 			int tail = f.head[rd[j]+1];
@@ -292,13 +288,13 @@ void usbd_l::sample(io& d, vector<int>& b) {
 	}
 }
 
-// O(T) FFBS。j>=L(L=_n-1)のlongバケツはScore(s,t)=A(s)+B(t)に加法分離できる
-// (docs/ffbs_math_explainer_2026-12.md、docs/ffbs_backward_sampling_o_t_2026-12.md)。
-// A_marg[k] = 先頭k文字が完全な文列に分解できる対数周辺確率(k=0の空列は0)。
-// Aarr[s]/Rarr[s] = long候補開始位置sのA(s)と、その累積logsumexp(s'<=sの和)。
-// 後ろ向きは「short各候補+long総質量」でまずカテゴリカル抽選し、long側が
-// 選ばれた場合に限り、Rarrに対する逐次棄却スキャンでsを1つ確定する
-// (この順序を守らないとO(T^2)に戻る、2026-12-23レビュー指摘)。
+// Forward filtering backward sampling in O(T).
+// A_marg[k] = log p(first k letters, summed over segmentations), A_marg[0] = 0.
+// For length j >= L = n-1 the score of a sentence [s,t] separates into A(s)+B(t):
+//   A(s) = A_marg[s]+bos[s][n-2]-cum[s+n-2],  B(t) = cum[t]+eos[t+1][n-1],
+// so Rarr[s] = log sum_{s'<=s} exp A(s') gives the mass of every long sentence at once.
+// Backward: draw among the short lengths and the long mass as a whole; if long is drawn,
+// scan s downward and stop at s with probability exp(A(s)-Rarr[s]).
 void usbd_l::_sample(io& f, vector<int>& b) {
 	vector<double> cum;
 	vector<vector<double> > bos;
@@ -422,13 +418,9 @@ void usbd_l::parse(io& d, vector<int>& b) {
 	}
 }
 
-// _sampleと同じ前向き周辺確率(lse)だが、後ろ向きは確率的サンプリングでなく
-// argmax(決定的)。longバケツの「一番良い候補」はlogsumexp(Rarr)ではなく
-// 累積max(Marr/argM)で求める必要がある(Rarrは候補数に応じて架空に底上げ
-// されるため、argmaxに使うとlong側へ誤ったバイアスがかかる。
-// docs/ffbs_parse_argmax_bias_explainer_2026-12.md参照)。
-// long内部の同点はs最大(=j最短)を、short/longの同点はshortを優先する
-// (旧rd::bestの、table内で先に現れる候補を残す挙動に一致させるため)。
+// Same forward pass as _sample; backward takes the best length instead of drawing one.
+// The best long sentence comes from the running maximum Marr/argM of A(s), not from the sum Rarr.
+// Ties go to the shorter sentence.
 void usbd_l::_parse(io& f, vector<int>& b) {
 	vector<double> cum;
 	vector<vector<double> > bos;

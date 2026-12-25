@@ -23,7 +23,7 @@ void dump_letter(io& f, vector<int>& head) {
 }
 
 int main(int argc, char **argv) {
-	string test, model("usbd.frozen");
+	string test, model("usbd.csr");
 	int n = 5;
 	static struct option options[] = {
 		{"parse", required_argument, 0, 'p'},

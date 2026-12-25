@@ -12,8 +12,8 @@ namespace npbnlp {
 	enum class smoothing {
 		kn,
 		hpy,
-		frozen
-		,csr
+		frozen,
+		csr
 	};
 
 	class usbd {
